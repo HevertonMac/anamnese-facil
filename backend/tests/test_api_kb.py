@@ -82,6 +82,22 @@ class TestListPatients:
         resp = await api_client.get("/api/v1/kb/patients?eixo_a=cardiovascular")
         assert resp.status_code == 200
 
+    async def test_filter_by_eixo_a_invalido_retorna_422(self, api_client, mock_db_session):
+        resp = await api_client.get("/api/v1/kb/patients?eixo_a=naoexiste")
+        assert resp.status_code == 422
+        mock_db_session.execute.assert_not_called()
+
+    @pytest.mark.parametrize("area", ["oncologia", "hematologia", "ginecologia_obstetricia", "cardiovascular"])
+    async def test_filter_by_eixo_a_valido_filtra_por_principal_ou_secundaria(self, api_client, mock_db_session, area):
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = []
+        mock_db_session.execute = AsyncMock(return_value=result_mock)
+
+        resp = await api_client.get(f"/api/v1/kb/patients?eixo_a={area}")
+        assert resp.status_code == 200
+        sql = str(mock_db_session.execute.await_args.args[0])
+        assert "eixo_a_secundario" in sql
+
     async def test_filter_by_complexidade_passes_to_query(self, api_client, mock_db_session):
         result_mock = MagicMock()
         result_mock.scalars.return_value.all.return_value = []

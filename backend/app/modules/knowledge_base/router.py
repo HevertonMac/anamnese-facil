@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.db.models import (
-    ConversationMessage, EvaluationReport, KnowledgeChunk,
+    ConversationMessage, EixoA, EvaluationReport, KnowledgeChunk,
     SimulationSession, User, VirtualPatient,
 )
 from app.modules.auth.router import require_admin
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/kb", tags=["knowledge_base"])
 
 @router.get("/patients", response_model=list[VirtualPatientResponse])
 async def list_patients(
-    eixo_a: Optional[str] = Query(None),
+    eixo_a: Optional[EixoA] = Query(None),
     complexidade: Optional[str] = Query(None),
     origem: Optional[Literal["gerado", "manual"]] = Query(None),
     active_only: bool = Query(True),
