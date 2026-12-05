@@ -29,7 +29,7 @@ export default function LoginPage() {
       <div className="login-card">
         <div style={{ marginBottom: 28 }}>
           <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 22, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
-            Anamnese Facil
+            Ausculta
           </div>
           <p className="login-sub">Entre com suas credenciais para continuar</p>
         </div>

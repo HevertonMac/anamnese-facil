@@ -1,4 +1,4 @@
-# Anamnese Fácil
+# Ausculta
 
 Plataforma baseada em IA para geração de pacientes virtuais e avaliação automatizada da anamnese médica.
 

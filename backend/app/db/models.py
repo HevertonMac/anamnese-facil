@@ -1,5 +1,5 @@
 """
-SQLAlchemy models for Anamnese Fácil platform.
+SQLAlchemy models for Ausculta platform.
 Uses pgvector for semantic search on clinical knowledge chunks.
 """
 from __future__ import annotations

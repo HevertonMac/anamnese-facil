@@ -1,4 +1,4 @@
-# Guia de Deploy Gratuito — Anamnese Fácil
+# Guia de Deploy Gratuito — Ausculta
 
 Stack: **Supabase** (banco) + **Render** (backend) + **Vercel** (frontend)
 

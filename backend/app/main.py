@@ -13,7 +13,7 @@ from app.modules.chat.router import router as chat_router
 log = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Anamnese Fácil API",
+    title="Ausculta API",
     description="Plataforma de anamnese com pacientes virtuais — PPGCC/UFPI",
     version="0.1.0",
 )
