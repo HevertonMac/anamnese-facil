@@ -47,6 +47,23 @@ async def get_current_user(
     return user
 
 
+STAFF_ROLES = ("admin", "teacher")
+
+
+def is_staff(user: User) -> bool:
+    return user.role in STAFF_ROLES
+
+
+async def require_staff(user: User = Depends(get_current_user)) -> User:
+    """Admin ou professor: criam casos e veem o caso completo (gabarito)."""
+    if not is_staff(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso restrito a professores e administradores",
+        )
+    return user
+
+
 async def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(

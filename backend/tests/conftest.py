@@ -139,16 +139,32 @@ async def api_client(mock_db_session) -> AsyncGenerator[AsyncClient, None]:
     """
     from app.db.database import get_db
     from app.main import app
+    from app.modules.auth.router import get_current_user
 
     async def _override():
         yield mock_db_session
 
+    admin = MagicMock()
+    admin.id = uuid.uuid4()
+    admin.role = "admin"
+    admin.email = "admin@test.com"
+    admin.is_active = True
+
     app.dependency_overrides[get_db] = _override
+    app.dependency_overrides[get_current_user] = lambda: admin  # os testes de acesso trocam por _as_user(...)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         yield client
     app.dependency_overrides.clear()
+
+
+def anonymous() -> None:
+    """Remove o usuário padrão: a próxima chamada vai sem login."""
+    from app.main import app
+    from app.modules.auth.router import get_current_user
+
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 # ---------------------------------------------------------------------------

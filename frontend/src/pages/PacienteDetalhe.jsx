@@ -134,6 +134,51 @@ export default function PacienteDetalhe() {
   const efAchados = Object.entries(ef).filter(([k, v]) => k !== 'sinais_vitais' && k !== 'texto_livre' && v)
   const efTextoLivre = ef.texto_livre || ''
 
+  // Aluno sem sessão encerrada com este caso: o servidor só manda o básico (sem diagnóstico nem gabarito).
+  if (patient.acesso === 'restrito') {
+    const identItens = Object.entries(ident).filter(([, v]) => v && typeof v !== 'object')
+    return (
+      <Layout title={nome}>
+        {backBtn}
+        <div className="card mb-16">
+          <h1 style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 24, fontWeight: 700, marginBottom: 10 }}>{nome}</h1>
+          <div className="flex-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+            {areaLabel && <span className="badge badge-blue">{areaLabel}</span>}
+            {area2Label && <span className="badge badge-gray">{area2Label}</span>}
+            {patient.idade && <span className="badge badge-gray">{patient.idade} anos</span>}
+            {sexoLabel && <span className="badge badge-gray">{sexoLabel}</span>}
+            {patient.case_number && <span className="badge badge-purple">Caso #{patient.case_number}</span>}
+          </div>
+          {(patient.queixa_principal || cd.queixa_principal_texto) && (
+            <p style={{ margin: '16px 0 0', fontSize: 14.5, lineHeight: 1.65, fontStyle: 'italic' }}>
+              "{patient.queixa_principal || cd.queixa_principal_texto}"
+            </p>
+          )}
+        </div>
+        {cd.contexto_aluno && (
+          <div className="card mb-16">
+            <SectionHeader title="Contexto para o aluno" />
+            <TextBlock text={cd.contexto_aluno} />
+          </div>
+        )}
+        {identItens.length > 0 && (
+          <div className="card mb-16">
+            <SectionHeader title="Identificação" />
+            {identItens.map(([k, v]) => (
+              <div key={k} style={{ fontSize: 14, marginBottom: 4 }}><strong>{labelFor(k)}:</strong> {String(v)}</div>
+            ))}
+          </div>
+        )}
+        <div className="card mb-16">
+          <p className="text-muted" style={{ marginTop: 0 }}>
+            O diagnóstico e os detalhes do caso ficam disponíveis depois que você encerrar uma conversa com este paciente.
+          </p>
+          <Link className="btn btn-primary" to={`/chat?paciente=${patient.id}`}>Conversar com este paciente</Link>
+        </div>
+      </Layout>
+    )
+  }
+
   return (
     <Layout title={nome}>
       {backBtn}

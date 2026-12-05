@@ -130,7 +130,36 @@ class VirtualPatientResponse(BaseModel):
 
 class VirtualPatientDetail(VirtualPatientResponse):
     case_data: dict
+    acesso: str = "completo"
     model_config = {"from_attributes": True}
+
+    @classmethod
+    def from_patient(cls, patient) -> "VirtualPatientDetail":
+        """Visão completa de um VirtualPatient (não depende de atributos extras no objeto)."""
+        base = VirtualPatientResponse.model_validate(patient).model_dump()
+        return cls(**base, case_data=patient.case_data, acesso="completo")
+
+
+# Visão do aluno: sem diagnóstico, perfil do agente (eixo_b/eixo_c) nem nada do gabarito.
+class VirtualPatientStudentItem(BaseModel):
+    id: UUID
+    case_number: int
+    eixo_a: str
+    eixo_a_secundario: Optional[str] = None
+    complexidade: str
+    nome: str
+    idade: int
+    sexo: str
+    queixa_principal: str
+    origem: str = "manual"
+    is_active: bool
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class VirtualPatientStudentDetail(VirtualPatientStudentItem):
+    case_data: dict
+    acesso: str = "restrito"
 
 
 class KnowledgeSearchRequest(BaseModel):

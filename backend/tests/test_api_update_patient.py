@@ -49,6 +49,8 @@ async def _put(api_client, patient_id, payload, embeddings=_fake_embeddings):
 
 class TestUpdatePatientAuth:
     async def test_requires_authentication(self, api_client):
+        from conftest import anonymous
+        anonymous()
         resp = await api_client.put(f"/api/v1/patients/{uuid.uuid4()}", json=EDIT_PAYLOAD)
         assert resp.status_code in (401, 403)
 

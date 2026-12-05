@@ -11,23 +11,43 @@ from app.db.models import (
     ComplexidadeEnum, ConversationMessage, EixoA, EvaluationReport, KnowledgeChunk,
     SimulationSession, User, VirtualPatient,
 )
-from app.modules.auth.router import require_admin
+from app.modules.auth.router import get_current_user, is_staff, require_admin, require_staff
 from app.schemas.patient import (
     KnowledgeSearchRequest, KnowledgeSearchResult,
     VirtualPatientCreate, VirtualPatientDetail, VirtualPatientResponse,
+    VirtualPatientStudentDetail, VirtualPatientStudentItem,
 )
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/kb", tags=["knowledge_base"])
 
 
-@router.get("/patients", response_model=list[VirtualPatientResponse])
+# Campos do case_data que o aluno pode ver (lista PERMITIDA: um campo novo nunca vaza por esquecimento).
+STUDENT_CASE_FIELDS = ("identificacao", "contexto_aluno", "queixa_principal_texto")
+
+
+async def _student_finished_case(db: AsyncSession, user: User, patient_id: uuid.UUID) -> bool:
+    """O aluno só vê o gabarito dos casos cuja sessão de chat ele já encerrou."""
+    row = await db.execute(
+        select(SimulationSession.id)
+        .where(
+            SimulationSession.student_id == user.id,
+            SimulationSession.patient_id == patient_id,
+            SimulationSession.status == "ended",
+        )
+        .limit(1)
+    )
+    return row.first() is not None
+
+
+@router.get("/patients", response_model=None)
 async def list_patients(
     eixo_a: Optional[EixoA] = Query(None),
     complexidade: Optional[ComplexidadeEnum] = Query(None),
     origem: Optional[Literal["gerado", "manual"]] = Query(None),
     active_only: bool = Query(True),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     q = select(VirtualPatient)
     if origem:
@@ -40,20 +60,35 @@ async def list_patients(
         q = q.where(VirtualPatient.complexidade == complexidade)
     q = q.order_by(VirtualPatient.case_number)
     result = await db.execute(q)
-    return result.scalars().all()
+    patients = result.scalars().all()
+    if is_staff(user):
+        return [VirtualPatientResponse.model_validate(p) for p in patients]
+    return [VirtualPatientStudentItem.model_validate(p) for p in patients]
 
 
-@router.get("/patients/{patient_id}", response_model=VirtualPatientDetail)
-async def get_patient(patient_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+@router.get("/patients/{patient_id}", response_model=None)
+async def get_patient(
+    patient_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     result = await db.execute(select(VirtualPatient).where(VirtualPatient.id == patient_id))
     patient = result.scalar_one_or_none()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
-    return patient
+    if is_staff(user) or await _student_finished_case(db, user, patient_id):
+        return VirtualPatientDetail.from_patient(patient)
+    base = VirtualPatientStudentItem.model_validate(patient).model_dump()
+    case_data = {k: v for k, v in (patient.case_data or {}).items() if k in STUDENT_CASE_FIELDS}
+    return VirtualPatientStudentDetail(**base, case_data=case_data)
 
 
 @router.post("/patients", response_model=VirtualPatientResponse, status_code=status.HTTP_201_CREATED)
-async def create_patient(data: VirtualPatientCreate, db: AsyncSession = Depends(get_db)):
+async def create_patient(
+    data: VirtualPatientCreate,
+    db: AsyncSession = Depends(get_db),
+    staff: User = Depends(require_staff),
+):
     existing = await db.execute(select(VirtualPatient).where(VirtualPatient.case_number == data.case_number))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"Case number {data.case_number} already exists")
@@ -93,7 +128,11 @@ async def delete_patient(
 
 
 @router.post("/search", response_model=list[KnowledgeSearchResult])
-async def semantic_search(req: KnowledgeSearchRequest, db: AsyncSession = Depends(get_db)):
+async def semantic_search(
+    req: KnowledgeSearchRequest,
+    db: AsyncSession = Depends(get_db),
+    staff: User = Depends(require_staff),  # os trechos devolvidos são o gabarito do caso
+):
     from app.core.embeddings import get_embedding
 
     query_embedding = await get_embedding(req.query)
@@ -143,7 +182,7 @@ async def semantic_search(req: KnowledgeSearchRequest, db: AsyncSession = Depend
 
 
 @router.get("/stats")
-async def knowledge_base_stats(db: AsyncSession = Depends(get_db)):
+async def knowledge_base_stats(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     patient_count = await db.scalar(select(func.count()).select_from(VirtualPatient))
     chunk_count = await db.scalar(select(func.count()).select_from(KnowledgeChunk))
     embedded_count = await db.scalar(
@@ -166,6 +205,7 @@ async def knowledge_base_stats(db: AsyncSession = Depends(get_db)):
 async def embed_all_chunks(
     batch_size: int = Query(default=20, le=100),
     db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
 ):
     """
     Generates OpenAI embeddings for all knowledge_chunks with embedding IS NULL.
@@ -219,7 +259,9 @@ async def embed_all_chunks(
 
 
 @router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
-async def trigger_ingestion(cases_dir: str = "/app/data/cases", reset: bool = False):
+async def trigger_ingestion(
+    cases_dir: str = "/app/data/cases", reset: bool = False, admin: User = Depends(require_admin)
+):
     from app.core.tasks import ingest_cases_task
     task = ingest_cases_task.delay(cases_dir=cases_dir, reset=reset)
     return {"task_id": task.id, "status": "queued"}
@@ -230,6 +272,7 @@ async def ingest_sync(
     cases_dir: str = Query(default="/app/data/cases"),
     reset: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
 ):
     """
     Runs case ingestion synchronously (no Celery/Redis required).

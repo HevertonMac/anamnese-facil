@@ -382,6 +382,8 @@ class TestDeletePatient:
         app.dependency_overrides[get_current_user] = lambda: user
 
     async def test_requires_authentication(self, api_client):
+        from conftest import anonymous
+        anonymous()
         resp = await api_client.delete(f"/api/v1/kb/patients/{uuid.uuid4()}")
         assert resp.status_code in (401, 403)
 

@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
 from app.db.models import KnowledgeChunk, User, VirtualPatient
-from app.modules.auth.router import require_admin
+from app.modules.auth.router import require_admin, require_staff
 from app.modules.patient.case_template import (
     AGENTE_SECOES, SISTEMAS, build_chunk_sections, build_identificacao,
     normalize_agente, normalize_exame_fisico, normalize_interrogatorio,
@@ -401,7 +401,7 @@ async def _persist_patient(
     await db.commit()
     log.info(f"  Ingestão completa: {len(all_chunks)} chunks para paciente #{case_num}")
     return PatientGenerateResponse(
-        patient=VirtualPatientDetail.model_validate(patient),
+        patient=VirtualPatientDetail.from_patient(patient),
         chunks_ingested=len(all_chunks),
         generated_by=generated_by,
     )
@@ -416,6 +416,7 @@ async def _persist_patient(
 async def generate_patient(
     req: PatientGenerateRequest,
     db: AsyncSession = Depends(get_db),
+    staff: User = Depends(require_staff),
 ):
     log.info(f"Gerando paciente: eixo_a={req.eixo_a} eixo_b={req.eixo_b} complexidade={req.complexidade}")
     case_json = await call_openai_generate(build_user_prompt(req))
@@ -535,6 +536,7 @@ def _manual_to_case(req: PatientManualRequest) -> tuple[dict[str, Any], dict[str
 async def create_patient_manual(
     req: PatientManualRequest,
     db: AsyncSession = Depends(get_db),
+    staff: User = Depends(require_staff),
 ):
     case_data, sections, fields = _manual_to_case(req)
     return await _persist_patient(db, fields=fields, case_data=case_data, sections=sections, generated_by="manual", origem="manual")
@@ -581,7 +583,7 @@ async def update_patient(
         log.exception("Falha ao editar paciente %s", patient_id)
         raise HTTPException(status_code=500, detail="Failed to update patient")
     log.info("Paciente %s (caso %s) editado por %s", patient_id, patient.case_number, admin.email)
-    return VirtualPatientDetail.model_validate(patient)
+    return VirtualPatientDetail.from_patient(patient)
 
 
 _REQUIRED_DOCX_FIELDS = {
@@ -745,7 +747,7 @@ def validate_extracted(extracted: dict[str, Any]) -> list[DocxValidationIssue]:
     response_model=DocxParseResponse,
     summary="Extrai os campos de um DOCX e lista problemas (não grava no banco)",
 )
-async def parse_docx_preview(file: UploadFile = File(...)):
+async def parse_docx_preview(file: UploadFile = File(...), staff: User = Depends(require_staff)):
     if not (file.filename or "").lower().endswith(".docx"):
         raise HTTPException(status_code=400, detail="Apenas arquivos .docx são aceitos")
 

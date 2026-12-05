@@ -214,6 +214,8 @@ def as_user(api_client):
 
 
 async def test_api_exige_login(api_client):
+    from tests.conftest import anonymous
+    anonymous()
     r = await api_client.post("/api/v1/chat/sessions", json={"patient_id": str(uuid.uuid4())})
     assert r.status_code in (401, 403)
 

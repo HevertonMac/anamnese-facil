@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import useChatConfig from '../hooks/useChatConfig'
@@ -13,7 +13,8 @@ function PatientPicker() {
   const navigate = useNavigate()
   const config = useChatConfig()
   const [patients, setPatients] = useState([])
-  const [patientId, setPatientId] = useState('')
+  const [searchParams] = useSearchParams()
+  const [patientId, setPatientId] = useState(searchParams.get('paciente') || '')
   const [model, setModel] = useState('')
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -169,6 +170,9 @@ function ChatSession({ sessionId }) {
     <div className="card chat-box">
       <div className="chat-header">
         <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>{active ? 'Em andamento' : 'Encerrada'}</span>
+        {!active && session && (
+          <Link className="btn btn-outline" to={`/pacientes/${session.patient_id}`}>Ver gabarito do caso</Link>
+        )}
         {active && session.acompanhante_label && (
           <button className="btn btn-outline" style={{ marginLeft: 'auto' }} onClick={toggleAcompanhante}>
             {session.acompanhante_presente ? `Pedir que ${session.acompanhante_label} saia da sala` : 'Chamar de volta'}

@@ -10,17 +10,19 @@ import GerarPacientePage from './pages/GerarPacientePage'
 import CadastrarPacientePage from './pages/CadastrarPacientePage'
 import ChatPage from './pages/ChatPage'
 
+const STAFF = ['admin', 'teacher']
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
       <Route path="/pacientes" element={<PrivateRoute><PacientesPage /></PrivateRoute>} />
-      <Route path="/pacientes/:id/editar" element={<PrivateRoute><CadastrarPacientePage /></PrivateRoute>} />
+      <Route path="/pacientes/:id/editar" element={<PrivateRoute roles={['admin']}><CadastrarPacientePage /></PrivateRoute>} />
       <Route path="/pacientes/:id" element={<PrivateRoute><PacienteDetalhe /></PrivateRoute>} />
-      <Route path="/busca" element={<PrivateRoute><BuscaSemanticaPage /></PrivateRoute>} />
-      <Route path="/gerar" element={<PrivateRoute><GerarPacientePage /></PrivateRoute>} />
-      <Route path="/cadastrar" element={<PrivateRoute><CadastrarPacientePage /></PrivateRoute>} />
+      <Route path="/busca" element={<PrivateRoute roles={STAFF}><BuscaSemanticaPage /></PrivateRoute>} />
+      <Route path="/gerar" element={<PrivateRoute roles={STAFF}><GerarPacientePage /></PrivateRoute>} />
+      <Route path="/cadastrar" element={<PrivateRoute roles={STAFF}><CadastrarPacientePage /></PrivateRoute>} />
       <Route path="/chat" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
       <Route path="/chat/:sessionId" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />
