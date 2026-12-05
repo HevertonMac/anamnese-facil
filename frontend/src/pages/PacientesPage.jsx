@@ -109,7 +109,7 @@ export default function PacientesPage() {
           {areas.map(a => <option key={a} value={a}>{EIXO_A_LABELS[a] || a}</option>)}
         </select>
 
-        <select className="form-control" style={{ width: 160 }} value={filterComp} onChange={e => setFilterComp(e.target.value)}>
+        <select className="form-control" style={{ width: 200 }} value={filterComp} onChange={e => setFilterComp(e.target.value)}>
           <option value="">Todas complexidades</option>
           <option value="baixa">Baixa</option>
           <option value="media">Média</option>
