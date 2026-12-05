@@ -155,7 +155,8 @@ class PatientGenerateRequest(BaseModel):
             "Área clínica principal. Valores: cardiovascular, respiratorio, "
             "gastrointestinal, neurologico, musculoesqueletico, "
             "endocrino_metabolico, geniturinario, infectoparasitario, "
-            "clinica_cirurgica, psiquiatria_saude_mental"
+            "clinica_cirurgica, psiquiatria_saude_mental, oncologia, hematologia, "
+            "ginecologia_obstetricia"
         )
     )
     eixo_b: str = Field(

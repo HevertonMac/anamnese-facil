@@ -186,6 +186,7 @@ class TestEnumConsistency:
             "cardiovascular", "respiratorio", "gastrointestinal",
             "neurologico", "musculoesqueletico", "endocrino_metabolico", "geniturinario",
             "infectoparasitario", "clinica_cirurgica", "psiquiatria_saude_mental",
+            "oncologia", "hematologia", "ginecologia_obstetricia",
         }
         actual = {v.value for v in EixoA}
         assert actual == expected

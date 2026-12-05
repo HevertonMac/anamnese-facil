@@ -56,6 +56,9 @@ EIXO_A_LABELS = {
     "infectoparasitario": "infectoparasitário",
     "clinica_cirurgica": "clínica cirúrgica",
     "psiquiatria_saude_mental": "psiquiatria/saúde mental",
+    "oncologia": "oncologia",
+    "hematologia": "hematologia",
+    "ginecologia_obstetricia": "ginecologia/obstetrícia",
 }
 
 EIXO_B_LABELS = {

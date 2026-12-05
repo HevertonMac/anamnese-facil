@@ -33,6 +33,9 @@ class EixoA(str, enum.Enum):
     infectoparasitario = "infectoparasitario"
     clinica_cirurgica = "clinica_cirurgica"
     psiquiatria_saude_mental = "psiquiatria_saude_mental"
+    oncologia = "oncologia"
+    hematologia = "hematologia"
+    ginecologia_obstetricia = "ginecologia_obstetricia"
 
 
 class EixoB(str, enum.Enum):

@@ -7,6 +7,7 @@ export const EIXO_A_OPTIONS = [
   ['musculoesqueletico', 'Musculoesquelético'], ['endocrino_metabolico', 'Endócrino/Metabólico'],
   ['geniturinario', 'Geniturinário'], ['infectoparasitario', 'Infectoparasitário'],
   ['clinica_cirurgica', 'Clínica Cirúrgica'], ['psiquiatria_saude_mental', 'Psiquiatria/Saúde Mental'],
+  ['oncologia', 'Oncologia'], ['hematologia', 'Hematologia'], ['ginecologia_obstetricia', 'Ginecologia/Obstetrícia'],
 ]
 export const EIXO_A_LABELS = Object.fromEntries(EIXO_A_OPTIONS)
 

@@ -351,9 +351,11 @@ EIXO_A_KEYWORDS: list[tuple[str, str]] = [
     ("musculo", "musculoesqueletico"), ("reumat", "musculoesqueletico"), ("ortoped", "musculoesqueletico"),
     ("endocrin", "endocrino_metabolico"), ("metabol", "endocrino_metabolico"),
     ("geniturin", "geniturinario"), ("genitourin", "geniturinario"), ("urolog", "geniturinario"), ("nefro", "geniturinario"),
-    ("renal", "geniturinario"), ("ginecol", "geniturinario"),
+    ("renal", "geniturinario"),
     ("infect", "infectoparasitario"), ("parasit", "infectoparasitario"),
     ("psiquiat", "psiquiatria_saude_mental"), ("saude mental", "psiquiatria_saude_mental"),
+    ("oncol", "oncologia"), ("hemato", "hematologia"),
+    ("ginecol", "ginecologia_obstetricia"), ("obstet", "ginecologia_obstetricia"),
 ]
 # "Cirúrgico" costuma qualificar outra área ("Cirúrgico / Gastrintestinal"): só vale como área própria
 # quando nenhuma outra casar.
