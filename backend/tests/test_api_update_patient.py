@@ -103,6 +103,16 @@ class TestUpdatePatient:
         assert resp.status_code == 200, resp.text
         assert patient.case_data["raw_sections"] == old_raw
 
+    async def test_edicao_nao_altera_origem(self, api_client, mock_db_session):
+        _as_user("admin")
+        patient = make_patient(origem="gerado")
+        _found(mock_db_session, patient)
+
+        resp = await _put(api_client, patient.id, EDIT_PAYLOAD)
+        assert resp.status_code == 200, resp.text
+        assert patient.origem == "gerado"
+        assert resp.json()["origem"] == "gerado"
+
     async def test_remove_segunda_area_quando_vazia(self, api_client, mock_db_session):
         _as_user("admin")
         patient = make_patient(eixo_a_secundario="psiquiatria_saude_mental")

@@ -48,6 +48,7 @@ def make_patient(
     diagnostico_principal: str = "Angina Instável",
     is_active: bool = True,
     case_data: dict | None = None,
+    origem: str = "manual",
 ) -> MagicMock:
     """Retorna um objeto mock que imita VirtualPatient."""
     pid = uuid.UUID(id) if id else uuid.uuid4()
@@ -64,6 +65,7 @@ def make_patient(
     p.sexo = sexo
     p.queixa_principal = queixa_principal
     p.diagnostico_principal = diagnostico_principal
+    p.origem = origem
     p.is_active = is_active
     p.created_at = _MOCK_CREATED_AT
     p.case_data = case_data or {

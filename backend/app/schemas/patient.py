@@ -122,6 +122,7 @@ class VirtualPatientResponse(BaseModel):
     sexo: str
     queixa_principal: str
     diagnostico_principal: str
+    origem: str = "manual"
     is_active: bool
     created_at: datetime
     model_config = {"from_attributes": True}

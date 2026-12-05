@@ -378,13 +378,13 @@ async def _embed_chunks(patient_id: Any, all_chunks: list[tuple[str, str, int]])
 
 async def _persist_patient(
     db: AsyncSession, *, fields: dict[str, Any], case_data: dict[str, Any],
-    sections: dict[str, str], generated_by: str,
+    sections: dict[str, str], generated_by: str, origem: str,
 ) -> PatientGenerateResponse:
     """Insere paciente + chunks com embeddings e confirma a transação."""
     result = await db.execute(select(VirtualPatient.case_number))
     case_num = next_case_number_sync([row[0] for row in result.fetchall()])
 
-    patient = VirtualPatient(case_number=case_num, case_data=case_data, **fields)
+    patient = VirtualPatient(case_number=case_num, case_data=case_data, origem=origem, **fields)
     db.add(patient)
     await db.flush()
     patient_id = patient.id
@@ -470,7 +470,7 @@ async def generate_patient(
             eixo_a=req.eixo_a, eixo_b=req.eixo_b, eixo_c=req.eixo_c, complexidade=req.complexidade,
             nome=nome, idade=idade, sexo=sexo, queixa_principal=queixa, diagnostico_principal=diagnostico,
         ),
-        case_data=case_data, sections=sections, generated_by="gpt-4o",
+        case_data=case_data, sections=sections, generated_by="gpt-4o", origem="gerado",
     )
 
 
@@ -534,7 +534,7 @@ async def create_patient_manual(
     db: AsyncSession = Depends(get_db),
 ):
     case_data, sections, fields = _manual_to_case(req)
-    return await _persist_patient(db, fields=fields, case_data=case_data, sections=sections, generated_by="manual")
+    return await _persist_patient(db, fields=fields, case_data=case_data, sections=sections, generated_by="manual", origem="manual")
 
 
 @router.put(

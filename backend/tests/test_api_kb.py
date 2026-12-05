@@ -90,6 +90,31 @@ class TestListPatients:
         resp = await api_client.get("/api/v1/kb/patients?complexidade=alta")
         assert resp.status_code == 200
 
+    async def test_response_includes_origem(self, api_client, mock_db_session):
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = [
+            make_patient(case_number=1, origem="gerado"), make_patient(case_number=2),
+        ]
+        mock_db_session.execute = AsyncMock(return_value=result_mock)
+
+        data = (await api_client.get("/api/v1/kb/patients")).json()
+        assert [p["origem"] for p in data] == ["gerado", "manual"]
+
+    @pytest.mark.parametrize("origem", ["gerado", "manual", "importado"])
+    async def test_filter_by_origem_aceita_valores_validos(self, api_client, mock_db_session, origem):
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = []
+        mock_db_session.execute = AsyncMock(return_value=result_mock)
+
+        resp = await api_client.get(f"/api/v1/kb/patients?origem={origem}")
+        assert resp.status_code == 200
+        sql = str(mock_db_session.execute.await_args.args[0])
+        assert "virtual_patients.origem" in sql
+
+    async def test_filter_by_origem_invalida_retorna_422(self, api_client, mock_db_session):
+        resp = await api_client.get("/api/v1/kb/patients?origem=outra")
+        assert resp.status_code == 422
+
     async def test_active_only_true_by_default(self, api_client, mock_db_session):
         """active_only=true é o padrão — o endpoint deve aceitar sem parâmetro."""
         result_mock = MagicMock()

@@ -352,6 +352,7 @@ class TestGeneratePatient:
 
         assert resp.status_code == 201
         assert resp.json()["generated_by"] == "gpt-4o"
+        assert resp.json()["patient"]["origem"] == "gerado"
 
     # -----------------------------------------------------------------------
     # Validação de entrada

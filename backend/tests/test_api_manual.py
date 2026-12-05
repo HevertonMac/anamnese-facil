@@ -59,6 +59,10 @@ class TestCreatePatientManual:
         assert body["chunks_ingested"] > 0
         assert body["generated_by"] == "manual"
 
+    async def test_origem_manual(self, post_manual):
+        body = (await post_manual(VALID_PAYLOAD)).json()
+        assert body["patient"]["origem"] == "manual"
+
     async def test_case_data_montado_sem_llm(self, post_manual):
         case_data = (await post_manual(VALID_PAYLOAD)).json()["patient"]["case_data"]
         assert case_data["gerado_por_llm"] is False

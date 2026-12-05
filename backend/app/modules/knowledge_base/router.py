@@ -2,7 +2,7 @@
 from __future__ import annotations
 import logging
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,10 +25,13 @@ router = APIRouter(prefix="/kb", tags=["knowledge_base"])
 async def list_patients(
     eixo_a: Optional[str] = Query(None),
     complexidade: Optional[str] = Query(None),
+    origem: Optional[Literal["gerado", "manual", "importado"]] = Query(None),
     active_only: bool = Query(True),
     db: AsyncSession = Depends(get_db),
 ):
     q = select(VirtualPatient)
+    if origem:
+        q = q.where(VirtualPatient.origem == origem)
     if active_only:
         q = q.where(VirtualPatient.is_active == True)
     if eixo_a:
@@ -54,7 +57,7 @@ async def create_patient(data: VirtualPatientCreate, db: AsyncSession = Depends(
     existing = await db.execute(select(VirtualPatient).where(VirtualPatient.case_number == data.case_number))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"Case number {data.case_number} already exists")
-    patient = VirtualPatient(**data.model_dump(exclude={"case_data"}), case_data=data.case_data.model_dump())
+    patient = VirtualPatient(**data.model_dump(exclude={"case_data"}), case_data=data.case_data.model_dump(), origem="manual")
     db.add(patient)
     await db.commit()
     await db.refresh(patient)

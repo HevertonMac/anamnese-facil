@@ -1,14 +1,25 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
-import { EIXO_A_LABELS } from '../caseModel'
+import { EIXO_A_LABELS, ORIGEM_LABELS, isGerado } from '../caseModel'
 
 const COMPLEXITY_BADGE = { baixa: 'badge-green', media: 'badge-amber', alta: 'badge-red' }
+const TABS = [
+  { key: 'todos', label: 'Todos' },
+  { key: 'gerados', label: 'Gerados por IA' },
+  { key: 'manuais', label: 'Cadastrados manualmente' },
+]
 
 export default function PacientesPage() {
   const { user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('origem')
+  const tab = TABS.some(t => t.key === tabParam) ? tabParam : 'todos'
+  function changeTab(key) {
+    setSearchParams(key === 'todos' ? {} : { origem: key }, { replace: true })
+  }
   const [patients, setPatients] = useState([])
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState('')
@@ -44,7 +55,15 @@ export default function PacientesPage() {
   // Build area list from eixo_a field
   const areas = [...new Set(patients.flatMap(p => [p.eixo_a, p.eixo_a_secundario]).filter(Boolean))].sort()
 
+  const counts = {
+    todos: patients.length,
+    gerados: patients.filter(isGerado).length,
+    manuais: patients.filter(p => !isGerado(p)).length,
+  }
+
   const filtered = patients.filter(p => {
+    if (tab === 'gerados' && !isGerado(p)) return false
+    if (tab === 'manuais' && isGerado(p)) return false
     if (!search) return true
     const q = search.toLowerCase()
     return (
@@ -56,6 +75,21 @@ export default function PacientesPage() {
 
   return (
     <Layout title="Pacientes">
+      {/* Abas por origem */}
+      <div className="flex-row mb-16" style={{ gap: 8, flexWrap: 'wrap' }} role="tablist">
+        {TABS.map(t => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`btn ${tab === t.key ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => changeTab(t.key)}
+          >
+            {t.label} ({counts[t.key]})
+          </button>
+        ))}
+      </div>
+
       {/* Filters */}
       <div className="flex-row mb-24" style={{ flexWrap: 'wrap' }}>
         <div className="search-wrap" style={{ flex: '1 1 200px' }}>
@@ -118,6 +152,11 @@ export default function PacientesPage() {
                   <div className="flex-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                     {areaLabel && <span className="badge badge-blue">{areaLabel}</span>}
                     {area2Label && <span className="badge badge-gray">{area2Label}</span>}
+                    {p.origem && (
+                      <span className={`badge ${isGerado(p) ? 'badge-amber' : 'badge-gray'}`}>
+                        {ORIGEM_LABELS[p.origem] || p.origem}
+                      </span>
+                    )}
                     {p.complexidade && (
                       <span className={`badge ${COMPLEXITY_BADGE[compKey] || 'badge-gray'}`}>
                         {p.complexidade}
