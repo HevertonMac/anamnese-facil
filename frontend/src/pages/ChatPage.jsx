@@ -77,8 +77,27 @@ function PatientPicker() {
   )
 }
 
+function CaseContext({ patient }) {
+  if (!patient) return null
+  const cd = patient.case_data || {}
+  const sexo = patient.sexo === 'M' ? 'Masculino' : patient.sexo === 'F' ? 'Feminino' : patient.sexo
+  const resumo = [patient.nome, patient.idade ? `${patient.idade} anos` : null, sexo].filter(Boolean).join(' · ')
+  return (
+    <details open className="chat-context" style={{ marginBottom: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Contexto do caso</summary>
+      <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.5 }}>
+        <div style={{ fontWeight: 600 }}>{resumo}</div>
+        {cd.contexto_aluno
+          ? <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{cd.contexto_aluno}</p>
+          : <p className="text-muted" style={{ margin: '6px 0 0' }}>Este caso não tem contexto cadastrado.</p>}
+      </div>
+    </details>
+  )
+}
+
 function ChatSession({ sessionId }) {
   const [session, setSession] = useState(null)
+  const [patient, setPatient] = useState(null)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
@@ -90,6 +109,13 @@ function ChatSession({ sessionId }) {
       .then(r => { setSession(r.data); setMessages(r.data.messages || []) })
       .catch(err => setError(errorMessage(err, 'Sessão não encontrada.')))
   }, [sessionId])
+
+  useEffect(() => {
+    if (!session?.patient_id) return
+    client.get(`/kb/patients/${session.patient_id}`)
+      .then(r => setPatient(r.data))
+      .catch(() => {}) // o contexto é complementar: a conversa funciona sem ele
+  }, [session?.patient_id])
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, sending])
 
@@ -127,6 +153,8 @@ function ChatSession({ sessionId }) {
         <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>{active ? 'Em andamento' : 'Encerrada'}</span>
         {active && <button className="btn btn-outline" onClick={end}>Encerrar sessão</button>}
       </div>
+
+      <CaseContext patient={patient} />
 
       <div className="chat-messages">
         {messages.length === 0 && !error && (
