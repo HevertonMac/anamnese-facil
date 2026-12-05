@@ -44,7 +44,7 @@ export default function Sidebar() {
     <aside className="sidebar">
       <div className="sidebar-logo">
         <div className="sidebar-logo-title">Ausculta</div>
-        <div className="sidebar-logo-sub">Plataforma Educacional</div>
+        <div className="sidebar-logo-sub">Plataforma de Anamnese Virtual</div>
       </div>
 
       <div className="sidebar-section-label">Menu</div>
