@@ -141,6 +141,9 @@ class SimulationSession(Base):
     model: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     temperature: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     system_prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Acompanhante (ex.: mãe). Nulos quando o caso não tem acompanhante; presente=True até o aluno pedir que saia.
+    acompanhante_label: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    acompanhante_presente: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
 
     patient: Mapped[VirtualPatient] = relationship(back_populates="simulation_sessions")
     student: Mapped[User] = relationship(back_populates="simulation_sessions")

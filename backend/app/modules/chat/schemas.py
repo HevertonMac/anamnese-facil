@@ -36,8 +36,14 @@ class SessionOut(BaseModel):
     provider: Optional[str] = None
     model: Optional[str] = None
     temperature: Optional[float] = None
+    acompanhante_label: Optional[str] = None
+    acompanhante_presente: Optional[bool] = None
 
     model_config = {"from_attributes": True}
+
+
+class AcompanhanteUpdate(BaseModel):
+    presente: bool
 
 
 class SessionDetail(SessionOut):

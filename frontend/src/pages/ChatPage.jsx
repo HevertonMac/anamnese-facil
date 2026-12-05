@@ -77,7 +77,7 @@ function PatientPicker() {
   )
 }
 
-function CaseContext({ patient }) {
+function CaseContext({ patient, session }) {
   if (!patient) return null
   const cd = patient.case_data || {}
   const sexo = patient.sexo === 'M' ? 'Masculino' : patient.sexo === 'F' ? 'Feminino' : patient.sexo
@@ -87,6 +87,12 @@ function CaseContext({ patient }) {
       <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Contexto do caso</summary>
       <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.5 }}>
         <div style={{ fontWeight: 600 }}>{resumo}</div>
+        {session?.acompanhante_label && (
+          <div className="text-muted" style={{ marginTop: 2 }}>
+            Na consulta: {patient.nome?.split(' ')[0] || 'Paciente'} (paciente) e {session.acompanhante_label} ·{' '}
+            {session.acompanhante_presente ? 'presente na sala' : 'saiu da sala'}
+          </div>
+        )}
         {cd.contexto_aluno
           ? <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{cd.contexto_aluno}</p>
           : <p className="text-muted" style={{ margin: '6px 0 0' }}>Este caso não tem contexto cadastrado.</p>}
@@ -138,6 +144,18 @@ function ChatSession({ sessionId }) {
     }
   }
 
+  async function toggleAcompanhante() {
+    setError('')
+    try {
+      const r = await client.post(`/chat/sessions/${sessionId}/acompanhante`, { presente: !session.acompanhante_presente })
+      setSession(s => ({ ...s, ...r.data, messages: undefined }))
+      const hist = await client.get(`/chat/sessions/${sessionId}`)
+      setMessages(hist.data.messages || [])
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível alterar a presença do acompanhante.'))
+    }
+  }
+
   async function end() {
     try {
       const r = await client.post(`/chat/sessions/${sessionId}/end`)
@@ -151,16 +169,23 @@ function ChatSession({ sessionId }) {
     <div className="card chat-box">
       <div className="chat-header">
         <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>{active ? 'Em andamento' : 'Encerrada'}</span>
-        {active && <button className="btn btn-outline" onClick={end}>Encerrar sessão</button>}
+        {active && session.acompanhante_label && (
+          <button className="btn btn-outline" style={{ marginLeft: 'auto' }} onClick={toggleAcompanhante}>
+            {session.acompanhante_presente ? `Pedir que ${session.acompanhante_label} saia da sala` : 'Chamar de volta'}
+          </button>
+        )}
+        {active && <button className="btn btn-outline" style={session.acompanhante_label ? { marginLeft: 0 } : undefined} onClick={end}>Encerrar sessão</button>}
       </div>
 
-      <CaseContext patient={patient} />
+      <CaseContext patient={patient} session={session} />
 
       <div className="chat-messages">
         {messages.length === 0 && !error && (
           <div className="chat-empty">Cumprimente o paciente para começar a anamnese.</div>
         )}
-        {messages.map(m => (
+        {messages.map(m => m.role === 'evento' ? (
+          <div key={m.id} className="chat-event">{m.content}</div>
+        ) : (
           <div key={m.id} className={`chat-row ${m.role === 'user' ? 'chat-row-user' : 'chat-row-patient'}`}>
             <div className={`chat-bubble ${m.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-patient'}`}>
               {m.content}

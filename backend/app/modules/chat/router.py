@@ -11,6 +11,7 @@ from app.db.models import User
 from app.modules.auth.router import get_current_user
 from app.modules.chat import config, service
 from app.modules.chat.schemas import (
+    AcompanhanteUpdate,
     MessageCreate,
     MessageOut,
     SendMessageResponse,
@@ -78,6 +79,18 @@ async def send_message(
         user_message=MessageOut.model_validate(user_msg),
         patient_message=MessageOut.model_validate(patient_msg),
     )
+
+
+@router.post("/sessions/{session_id}/acompanhante", response_model=SessionOut)
+async def set_acompanhante(
+    session_id: uuid.UUID,
+    body: AcompanhanteUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """O aluno pede que o acompanhante saia da sala (presente=false) ou o chama de volta (presente=true)."""
+    session = await service.get_session(db, session_id, user)
+    return await service.set_acompanhante(db, session, body.presente)
 
 
 @router.post("/sessions/{session_id}/end", response_model=SessionOut)

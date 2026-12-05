@@ -15,7 +15,7 @@ from app.db.models import ConversationMessage, SimulationSession, User, VirtualP
 from app.modules.chat import config
 from app.modules.chat.llm.base import LLMError, LLMNotConfigured
 from app.modules.chat.llm.factory import get_provider
-from app.modules.chat.prompt import build_system_prompt
+from app.modules.chat.prompt import acompanhante_label, build_system_prompt, presence_block
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +33,7 @@ async def create_session(
     if patient is None or not patient.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Paciente não encontrado")
     system_prompt = build_system_prompt(patient.case_data)
+    label = acompanhante_label(patient.case_data)
     session = SimulationSession(
         patient_id=patient_id,
         student_id=user.id,
@@ -41,10 +42,30 @@ async def create_session(
         model=model or config.model_name(provider),
         temperature=config.temperature(),
         system_prompt=system_prompt,
+        acompanhante_label=label,
+        acompanhante_presente=True if label else None,
     )
     db.add(session)
     await db.commit()
     await db.refresh(session)
+    return session
+
+
+EVENTO = "evento"  # linha de cena no histórico (não vai para o modelo nem conta no limite)
+
+
+async def set_acompanhante(db: AsyncSession, session: SimulationSession, presente: bool) -> SimulationSession:
+    if session.acompanhante_presente is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este caso não tem acompanhante")
+    if session.status != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Sessão encerrada")
+    if session.acompanhante_presente != presente:
+        session.acompanhante_presente = presente
+        label = session.acompanhante_label or "O acompanhante"
+        texto = f"{label} voltou para a sala." if presente else f"Você pediu a {label} que aguardasse fora da sala."
+        db.add(ConversationMessage(session_id=session.id, role=EVENTO, content=texto, created_at=datetime.now(timezone.utc)))
+        await db.commit()
+        await db.refresh(session)
     return session
 
 
@@ -85,7 +106,10 @@ async def _count(db: AsyncSession, stmt) -> int:
 
 async def _enforce_limits(db: AsyncSession, session: SimulationSession, user: User) -> None:
     total = await _count(
-        db, select(func.count()).select_from(ConversationMessage).where(ConversationMessage.session_id == session.id)
+        db,
+        select(func.count()).select_from(ConversationMessage).where(
+            ConversationMessage.session_id == session.id, ConversationMessage.role != EVENTO
+        ),
     )
     if total >= config.max_messages_per_session():
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Limite de mensagens da sessão atingido. Encerre a sessão.")
@@ -151,9 +175,12 @@ async def send_message(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Paciente não encontrado")
         system_prompt = build_system_prompt(patient.case_data)
 
+    if session.acompanhante_presente is not None:
+        system_prompt += presence_block(session.acompanhante_label or "O acompanhante", session.acompanhante_presente)
+
     hist_stmt = (
         select(ConversationMessage)
-        .where(ConversationMessage.session_id == session.id)
+        .where(ConversationMessage.session_id == session.id, ConversationMessage.role != EVENTO)
         .order_by(ConversationMessage.created_at.desc())
         .limit(config.max_history())
     )

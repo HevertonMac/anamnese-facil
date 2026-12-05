@@ -34,6 +34,8 @@ def _session(user, status: str = "active") -> MagicMock:
     s.model = None
     s.temperature = None
     s.system_prompt = None
+    s.acompanhante_label = None
+    s.acompanhante_presente = None
     return s
 
 
@@ -345,3 +347,160 @@ async def test_chat_config(api_client, as_user, monkeypatch):
     as_user(_user("student"))
     body = (await api_client.get("/api/v1/chat/config")).json()
     assert body["can_choose_model"] is False
+
+
+# ── acompanhante (presença na sala) ───────────────────────────────────────────
+
+CASE_COM_MAE = {
+    "agente_ia": {
+        "perfil": "colaborativo",
+        "acompanhante": ["Mãe (Patrícia, enfermeira): preocupada, objetiva. Não sabe do vape."],
+    },
+}
+
+
+def _case_com_mae():
+    return make_patient(case_data={**make_patient().case_data, **CASE_COM_MAE})
+
+
+def test_acompanhante_label_extrai_rotulo_e_fallback():
+    from app.modules.chat.prompt import acompanhante_label
+    assert acompanhante_label(CASE_COM_MAE) == "Mãe (Patrícia, enfermeira)"
+    assert acompanhante_label({"agente_ia": {"acompanhante": ["Vizinha muito atenta"]}}) == "Acompanhante"
+    assert acompanhante_label({"agente_ia": {"acompanhante": []}}) is None
+    assert acompanhante_label({"agente_ia": {}}) is None
+    assert acompanhante_label({}) is None
+
+
+def test_prompt_so_tem_regras_de_acompanhante_quando_ha_acompanhante():
+    com = build_system_prompt(CASE_COM_MAE)
+    sem = build_system_prompt({"agente_ia": {"perfil": "x"}})
+    assert "Acompanhante na consulta" in com
+    assert "Acompanhante na consulta" not in sem
+
+
+def test_presence_block_dois_estados():
+    from app.modules.chat.prompt import presence_block
+    assert "está presente" in presence_block("Mãe", True)
+    assert "saiu da sala" in presence_block("Mãe", False)
+
+
+async def test_create_session_com_acompanhante(mock_db_session):
+    mock_db_session.get = AsyncMock(return_value=_case_com_mae())
+    s = await service.create_session(mock_db_session, _user(), uuid.uuid4())
+    assert s.acompanhante_label == "Mãe (Patrícia, enfermeira)"
+    assert s.acompanhante_presente is True
+
+
+async def test_create_session_sem_acompanhante_deixa_nulo(mock_db_session):
+    mock_db_session.get = AsyncMock(return_value=make_patient())
+    s = await service.create_session(mock_db_session, _user(), uuid.uuid4())
+    assert s.acompanhante_label is None and s.acompanhante_presente is None
+
+
+def _session_com_mae(user, presente=True, status="active"):
+    s = _session(user, status)
+    s.acompanhante_label = "Mãe (Patrícia, enfermeira)"
+    s.acompanhante_presente = presente
+    return s
+
+
+async def test_set_acompanhante_pede_que_saia_e_grava_evento(mock_db_session):
+    user = _user()
+    sess = _session_com_mae(user, presente=True)
+    await service.set_acompanhante(mock_db_session, sess, False)
+    assert sess.acompanhante_presente is False
+    evento = mock_db_session.add.call_args.args[0]
+    assert evento.role == "evento" and "aguardasse fora da sala" in evento.content
+    mock_db_session.commit.assert_awaited()
+
+
+async def test_set_acompanhante_chama_de_volta(mock_db_session):
+    sess = _session_com_mae(_user(), presente=False)
+    await service.set_acompanhante(mock_db_session, sess, True)
+    assert sess.acompanhante_presente is True
+    assert "voltou para a sala" in mock_db_session.add.call_args.args[0].content
+
+
+async def test_set_acompanhante_sem_mudanca_nao_grava_evento(mock_db_session):
+    sess = _session_com_mae(_user(), presente=True)
+    await service.set_acompanhante(mock_db_session, sess, True)
+    mock_db_session.add.assert_not_called()
+
+
+async def test_set_acompanhante_caso_sem_acompanhante_409(mock_db_session):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        await service.set_acompanhante(mock_db_session, _session(_user()), False)
+    assert e.value.status_code == 409
+
+
+async def test_set_acompanhante_sessao_encerrada_409(mock_db_session):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        await service.set_acompanhante(mock_db_session, _session_com_mae(_user(), status="ended"), False)
+    assert e.value.status_code == 409
+
+
+@pytest.mark.parametrize("presente,trecho", [(True, "está presente"), (False, "saiu da sala")])
+async def test_send_message_anexa_estado_de_presenca_sem_alterar_prompt_guardado(
+    mock_db_session, monkeypatch, presente, trecho
+):
+    user, fake = _user(), FakeProvider()
+    monkeypatch.setattr(service, "get_provider", lambda *a, **k: fake)
+    _db_with_counts(mock_db_session, make_patient())
+    sess = _session_com_mae(user, presente=presente)
+    sess.system_prompt = "PROMPT BASE"
+
+    await service.send_message(mock_db_session, sess, user, "e o cigarro?")
+
+    assert fake.calls[0]["system"].startswith("PROMPT BASE")
+    assert "Situação da consulta" in fake.calls[0]["system"] and trecho in fake.calls[0]["system"]
+    assert sess.system_prompt == "PROMPT BASE"
+
+
+async def test_send_message_sem_acompanhante_nao_anexa_estado(mock_db_session, monkeypatch):
+    user, fake = _user(), FakeProvider()
+    monkeypatch.setattr(service, "get_provider", lambda *a, **k: fake)
+    _db_with_counts(mock_db_session, make_patient())
+    sess = _session(user)
+    sess.system_prompt = "PROMPT BASE"
+    await service.send_message(mock_db_session, sess, user, "oi")
+    assert fake.calls[0]["system"] == "PROMPT BASE"
+
+
+async def test_historico_e_limite_excluem_eventos(mock_db_session, monkeypatch):
+    user, fake = _user(), FakeProvider()
+    monkeypatch.setattr(service, "get_provider", lambda *a, **k: fake)
+    _db_with_counts(mock_db_session, make_patient())
+    await service.send_message(mock_db_session, _session_com_mae(user), user, "oi")
+    consultas = [str(c.args[0]) for c in mock_db_session.execute.await_args_list]
+    # 1ª consulta = total da sessão (limite); última = histórico enviado ao modelo
+    assert "conversation_messages.role !=" in consultas[0]
+    assert "conversation_messages.role !=" in consultas[-1]
+
+
+async def test_api_acompanhante_alterna_presenca(api_client, mock_db_session, as_user, monkeypatch):
+    user = _user()
+    as_user(user)
+    sess = _session_com_mae(user)
+    sess.patient_id = uuid.uuid4()
+    sess.student_id = user.id
+    sess.started_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    sess.ended_at = None
+    monkeypatch.setattr(service, "get_session", AsyncMock(return_value=sess))
+    r = await api_client.post(f"/api/v1/chat/sessions/{sess.id}/acompanhante", json={"presente": False})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["acompanhante_presente"] is False
+    assert body["acompanhante_label"] == "Mãe (Patrícia, enfermeira)"
+
+
+async def test_api_acompanhante_sessao_alheia_403(api_client, mock_db_session, as_user):
+    as_user(_user())
+    other = _session(_user())
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = other
+    mock_db_session.execute = AsyncMock(return_value=result)
+    r = await api_client.post(f"/api/v1/chat/sessions/{other.id}/acompanhante", json={"presente": False})
+    assert r.status_code == 403
