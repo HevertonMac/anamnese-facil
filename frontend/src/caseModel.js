@@ -10,9 +10,8 @@ export const EIXO_A_OPTIONS = [
 ]
 export const EIXO_A_LABELS = Object.fromEntries(EIXO_A_OPTIONS)
 
-// Origem do paciente: gerado pela IA, cadastrado manualmente ou importado por script.
-export const ORIGEM_LABELS = { gerado: 'Gerado por IA', manual: 'Manual', importado: 'Importado' }
-// Importados são tratados como "cadastrados manualmente" na listagem.
+// Origem do paciente: gerado pela IA ou cadastrado manualmente.
+export const ORIGEM_LABELS = { gerado: 'Gerado por IA', manual: 'Manual' }
 export const isGerado = p => p.origem === 'gerado'
 
 export const EIXO_B_OPTIONS = [

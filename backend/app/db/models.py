@@ -78,7 +78,7 @@ class VirtualPatient(Base):
     queixa_principal: Mapped[str] = mapped_column(Text, nullable=False)
     diagnostico_principal: Mapped[str] = mapped_column(String(200), nullable=False)
     case_data: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    # Origem do cadastro: "gerado" (IA), "manual" (formulário) ou "importado" (scripts/ingest).
+    # Origem do cadastro: "gerado" (IA), "manual" (formulário ou importação de .docx).
     origem: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual", nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,4 +1,4 @@
-"""Add origem (gerado | manual | importado) to virtual_patients
+"""Add origem (gerado | manual) to virtual_patients
 
 Revision ID: 0005
 Revises: 0004
@@ -19,12 +19,8 @@ def upgrade() -> None:
         "virtual_patients",
         sa.Column("origem", sa.String(20), nullable=False, server_default="manual"),
     )
-    # Backfill: gerados por IA, depois importados por script (arquivo de origem); o resto fica "manual".
+    # Backfill: gerados por IA; todo o resto (formulário e casos importados de .docx) fica "manual".
     op.execute("UPDATE virtual_patients SET origem = 'gerado' WHERE case_data->>'gerado_por_llm' = 'true'")
-    op.execute(
-        "UPDATE virtual_patients SET origem = 'importado' "
-        "WHERE origem = 'manual' AND case_data->>'arquivo_origem' IS NOT NULL"
-    )
     op.create_index("ix_virtual_patients_origem", "virtual_patients", ["origem"])
 
 

@@ -269,7 +269,7 @@ async def ingest_case(docx_path: Path, session: AsyncSession, api_key: str) -> d
         patient_id = existing.id
         log.info(f"  Updated patient #{case_num} ({c['nome']})")
     else:
-        patient = VirtualPatient(case_number=case_num, origem="importado", **fields)
+        patient = VirtualPatient(case_number=case_num, origem="manual", **fields)
         session.add(patient)
         await session.flush()
         patient_id = patient.id

@@ -25,7 +25,7 @@ router = APIRouter(prefix="/kb", tags=["knowledge_base"])
 async def list_patients(
     eixo_a: Optional[str] = Query(None),
     complexidade: Optional[str] = Query(None),
-    origem: Optional[Literal["gerado", "manual", "importado"]] = Query(None),
+    origem: Optional[Literal["gerado", "manual"]] = Query(None),
     active_only: bool = Query(True),
     db: AsyncSession = Depends(get_db),
 ):

@@ -100,7 +100,7 @@ class TestListPatients:
         data = (await api_client.get("/api/v1/kb/patients")).json()
         assert [p["origem"] for p in data] == ["gerado", "manual"]
 
-    @pytest.mark.parametrize("origem", ["gerado", "manual", "importado"])
+    @pytest.mark.parametrize("origem", ["gerado", "manual"])
     async def test_filter_by_origem_aceita_valores_validos(self, api_client, mock_db_session, origem):
         result_mock = MagicMock()
         result_mock.scalars.return_value.all.return_value = []
