@@ -98,6 +98,21 @@ class TestListPatients:
         sql = str(mock_db_session.execute.await_args.args[0])
         assert "eixo_a_secundario" in sql
 
+    async def test_filter_by_complexidade_invalida_retorna_422(self, api_client, mock_db_session):
+        resp = await api_client.get("/api/v1/kb/patients?complexidade=extrema")
+        assert resp.status_code == 422
+        mock_db_session.execute.assert_not_called()
+
+    @pytest.mark.parametrize("nivel", ["baixa", "media", "alta"])
+    async def test_filter_by_complexidade_valida(self, api_client, mock_db_session, nivel):
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = []
+        mock_db_session.execute = AsyncMock(return_value=result_mock)
+
+        resp = await api_client.get(f"/api/v1/kb/patients?complexidade={nivel}")
+        assert resp.status_code == 200
+        assert "complexidade" in str(mock_db_session.execute.await_args.args[0])
+
     async def test_filter_by_complexidade_passes_to_query(self, api_client, mock_db_session):
         result_mock = MagicMock()
         result_mock.scalars.return_value.all.return_value = []
