@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import {
-  EMPTY_FORM, EMPTY_NESTED, validate, applyExtracted, buildPayload, patientToExtracted,
+  EMPTY_FORM, EMPTY_NESTED, validate, applyExtracted, buildPayload, patientToExtracted, MIN_HDA,
 } from '../caseForm'
 import {
   EIXO_A_OPTIONS, EIXO_B_OPTIONS, EIXO_C_OPTIONS, COMPLEXIDADE_OPTIONS, LETRAMENTO_OPTIONS,
