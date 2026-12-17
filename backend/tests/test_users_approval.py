@@ -149,3 +149,68 @@ async def test_listas_nao_incluem_o_proprio_usuario_e_filtram_papel(api_client, 
     # Professor só gere alunos: pedir outro papel devolve vazio sem consultar o banco.
     r = await api_client.get("/api/v1/users", params={"role": "admin"})
     assert r.status_code == 200 and r.json() == []
+
+
+# ── contas recusadas ─────────────────────────────────────
+
+async def test_reabrir_volta_para_pendente_e_limpa_a_decisao(api_client, monkeypatch):
+    _as("coordinator")
+    alvo = _u(status="rejected", requested_role="teacher")
+    alvo.approved_by = uuid.uuid4()
+    _target_is(monkeypatch, alvo)
+    r = await api_client.post(f"/api/v1/users/{alvo.id}/reopen")
+    assert r.status_code == 200
+    assert alvo.status == "pending"
+    assert alvo.approved_by is None and alvo.approved_at is None
+
+
+@pytest.mark.parametrize("actor_role", list(APPROVES))
+@pytest.mark.parametrize("requested", ROLES)
+async def test_reabrir_respeita_hierarquia(api_client, monkeypatch, actor_role, requested):
+    _as(actor_role)
+    alvo = _u(status="rejected", requested_role=requested)
+    _target_is(monkeypatch, alvo)
+    r = await api_client.post(f"/api/v1/users/{alvo.id}/reopen")
+    assert r.status_code == (200 if requested in APPROVES[actor_role] else 403)
+
+
+async def test_so_reabre_conta_recusada(api_client, monkeypatch):
+    _as("admin")
+    for st in ("pending", "active", "disabled"):
+        alvo = _u(role="student", status=st, requested_role="student")
+        _target_is(monkeypatch, alvo)
+        r = await api_client.post(f"/api/v1/users/{alvo.id}/reopen")
+        assert r.status_code == 409 and alvo.status == st
+
+
+async def test_aluno_nao_reabre(api_client, monkeypatch):
+    _as("student")
+    alvo = _u(status="rejected", requested_role="student")
+    _target_is(monkeypatch, alvo)
+    assert (await api_client.post(f"/api/v1/users/{alvo.id}/reopen")).status_code == 403
+
+
+async def test_aprova_direto_uma_conta_recusada(api_client, monkeypatch):
+    _as("teacher")
+    alvo = _u(status="rejected", requested_role="student")
+    _target_is(monkeypatch, alvo)
+    r = await api_client.post(f"/api/v1/users/{alvo.id}/approve", json={})
+    assert r.status_code == 200 and (alvo.role, alvo.status) == ("student", "active")
+
+
+async def test_lista_de_solicitacoes_aceita_status_recusada(api_client, mock_db_session):
+    _as("admin")
+    recusada = _u(status="rejected", requested_role="student")
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [recusada]
+    mock_db_session.execute = AsyncMock(return_value=result)
+    r = await api_client.get("/api/v1/users/requests", params={"status": "rejected"})
+    assert r.status_code == 200
+    assert [u["status"] for u in r.json()] == ["rejected"]
+
+
+async def test_lista_de_solicitacoes_rejeita_status_invalido(api_client):
+    _as("admin")
+    for bad in ("active", "disabled", "xyz"):
+        r = await api_client.get("/api/v1/users/requests", params={"status": bad})
+        assert r.status_code == 422
