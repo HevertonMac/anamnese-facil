@@ -40,6 +40,12 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "30"
 
+      # Login com Google
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "7"
 

@@ -1,28 +1,67 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { ROLE_LABELS } from '../roles'
+
+const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
+const REQUESTABLE = ['student', 'teacher', 'coordinator', 'admin']
+
+// Mensagens para contas que ainda não entram na plataforma
+const STATUS_MESSAGES = {
+  pending: ['alert-warn', 'Sua solicitação de acesso foi enviada e aguarda aprovação. Volte a entrar quando for aprovada.'],
+  rejected: ['alert-error', 'Sua solicitação de acesso foi recusada. Procure a coordenação do curso.'],
+  disabled: ['alert-error', 'Sua conta está desativada. Procure a coordenação do curso.'],
+}
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { loginWithGoogle } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('student')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState(null) // status devolvido pelo servidor
   const [loading, setLoading] = useState(false)
+  const buttonRef = useRef(null)
+  const roleRef = useRef(role) // o callback do Google é criado uma vez; lê o papel atual daqui
+  roleRef.current = role
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
-    try {
-      await login(email, password)
-      navigate('/')
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Credenciais inválidas. Tente novamente.')
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    if (!CLIENT_ID) {
+      setError('Login com Google não configurado (VITE_GOOGLE_CLIENT_ID).')
+      return
     }
-  }
+
+    async function onCredential({ credential }) {
+      setError('')
+      setNotice(null)
+      setLoading(true)
+      try {
+        const data = await loginWithGoogle(credential, roleRef.current)
+        if (data.status === 'active') navigate('/')
+        else setNotice(data.status)
+      } catch (err) {
+        setError(err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    // O script do Google carrega async: espera ficar disponível.
+    let timer
+    function init() {
+      if (!window.google?.accounts?.id) {
+        timer = setTimeout(init, 150)
+        return
+      }
+      window.google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential })
+      window.google.accounts.id.renderButton(buttonRef.current, {
+        theme: 'outline', size: 'large', text: 'signin_with', locale: 'pt-BR', width: 280,
+      })
+    }
+    init()
+    return () => clearTimeout(timer)
+  }, [loginWithGoogle, navigate])
+
+  const [noticeClass, noticeText] = STATUS_MESSAGES[notice] || []
 
   return (
     <div className="login-page">
@@ -31,46 +70,23 @@ export default function LoginPage() {
           <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 22, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
             Ausculta
           </div>
-          <p className="login-sub">Entre com suas credenciais para continuar</p>
+          <p className="login-sub">Entre com sua conta Google para continuar</p>
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
+        {notice && <div className={`alert ${noticeClass}`}>{noticeText}</div>}
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">E-mail</label>
-            <input
-              className="form-control"
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="seu@email.com"
-              required
-              autoFocus
-            />
+        <div className="form-group">
+          <label className="form-label">Perfil (primeiro acesso)</label>
+          <select className="form-control" value={role} onChange={e => setRole(e.target.value)}>
+            {REQUESTABLE.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+          </select>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+            Só vale na primeira vez: a conta fica pendente até alguém autorizado aprovar.
           </div>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Senha</label>
-            <input
-              className="form-control"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
-          </div>
-
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={loading}
-            style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
-          >
-            {loading ? 'Entrando...' : 'Entrar'}
-          </button>
-        </form>
+        <div ref={buttonRef} style={{ display: 'flex', justifyContent: 'center', marginTop: 8, opacity: loading ? 0.5 : 1 }} />
       </div>
     </div>
   )

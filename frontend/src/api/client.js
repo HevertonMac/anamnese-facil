@@ -16,7 +16,8 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    // 401 no próprio login com Google é erro de credencial, não sessão expirada
+    if (err.response?.status === 401 && !err.config?.url?.includes('/auth/google')) {
       localStorage.removeItem('anamnese_token')
       window.location.href = '/login'
     }

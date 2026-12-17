@@ -1,8 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
-const ROLE_LABELS = { student: 'Aluno', teacher: 'Professor', admin: 'Admin' }
-const ROLE_CLASS  = { student: 'role-student', teacher: 'role-teacher', admin: 'role-admin' }
+import { ROLE_LABELS, ROLE_CLASS, isStaff } from '../roles'
 
 const NAV_ITEMS = [
   {
@@ -24,6 +23,10 @@ const NAV_ITEMS = [
   {
     to: '/gerar', staff: true, label: 'Gerar Paciente',
     icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+  },
+  {
+    to: '/usuarios', staff: true, label: 'Usuários',
+    icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
   },
   {
     to: '/cadastrar', staff: true, label: 'Cadastrar Paciente',
@@ -50,7 +53,7 @@ export default function Sidebar() {
       <div className="sidebar-section-label">Menu</div>
 
       <nav style={{ flex: 1 }}>
-        {NAV_ITEMS.filter(i => !i.staff || ['admin', 'teacher'].includes(user?.role)).map(({ to, icon, label }) => (
+        {NAV_ITEMS.filter(i => !i.staff || isStaff(user)).map(({ to, icon, label }) => (
           <NavLink
             key={to}
             to={to}
