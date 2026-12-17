@@ -137,6 +137,7 @@ a:hover { text-decoration: underline; }
 .role-student { background: rgba(46,106,230,.25); color: #7EB8F7; }
 .role-teacher  { background: rgba(26,122,74,.25);  color: #6AE0A4; }
 .role-admin    { background: rgba(139,92,246,.25); color: #C4B5FD; }
+.role-coordinator { background: rgba(245,158,11,.25); color: #FCD34D; }
 
 .btn-logout {
   width: 100%;
