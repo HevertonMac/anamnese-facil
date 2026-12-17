@@ -49,14 +49,18 @@ async def _load_target(db: AsyncSession, user_id: uuid.UUID, actor: User) -> Use
 
 @router.get("/requests", response_model=list[UserOut])
 async def list_requests(
+    request_status: str = Query(roles.PENDING, alias="status"),
     actor: User = Depends(require_staff),
     db: AsyncSession = Depends(get_db),
 ):
-    """Solicitações pendentes cujo papel pedido o usuário atual pode aprovar."""
+    """Solicitações (pendentes por padrão, ou `status=rejected`) cujo papel pedido
+    o usuário atual pode aprovar."""
+    if request_status not in (roles.PENDING, roles.REJECTED):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Status inválido")
     allowed = roles.manageable_roles(actor.role)
     result = await db.execute(
         select(User)
-        .where(User.status == roles.PENDING, User.requested_role.in_(allowed), User.id != actor.id)
+        .where(User.status == request_status, User.requested_role.in_(allowed), User.id != actor.id)
         .order_by(User.created_at)
     )
     return [user_out(u) for u in result.scalars().all()]
@@ -108,6 +112,27 @@ async def reject(
     target.is_active = False
     target.approved_by = actor.id
     target.approved_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(target)
+    return user_out(target)
+
+
+@router.post("/{user_id}/reopen", response_model=UserOut)
+async def reopen(
+    user_id: uuid.UUID,
+    actor: User = Depends(require_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    """Devolve uma solicitação recusada para a fila de pendentes."""
+    target = await _load_target(db, user_id, actor)
+    if target.status != roles.REJECTED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta solicitação não está recusada")
+    if not roles.can_manage(actor.role, target.requested_role):
+        raise _forbidden()
+
+    target.status = roles.PENDING
+    target.approved_by = None
+    target.approved_at = None
     await db.commit()
     await db.refresh(target)
     return user_out(target)
