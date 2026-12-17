@@ -11,6 +11,7 @@ const STATUS_MESSAGES = {
   pending: ['alert-warn', 'Sua solicitação de acesso foi enviada e aguarda aprovação. Volte a entrar quando for aprovada.'],
   rejected: ['alert-error', 'Sua solicitação de acesso foi recusada. Procure a coordenação do curso.'],
   disabled: ['alert-error', 'Sua conta está desativada. Procure a coordenação do curso.'],
+  norole: ['alert-error', 'Sua conta está sem perfil definido. Procure a coordenação do curso.'],
 }
 
 export default function LoginPage() {
@@ -36,8 +37,9 @@ export default function LoginPage() {
       setLoading(true)
       try {
         const data = await loginWithGoogle(credential, roleRef.current)
-        if (data.status === 'active') navigate('/')
-        else setNotice(data.status)
+        if (data.access_token) navigate('/')
+        // Ativa mas sem token = papel desconhecido no cadastro: não entra, mas avisa
+        else setNotice(data.status === 'active' ? 'norole' : data.status)
       } catch (err) {
         setError(err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.')
       } finally {
