@@ -9,8 +9,8 @@ import BuscaSemanticaPage from './pages/BuscaSemanticaPage'
 import GerarPacientePage from './pages/GerarPacientePage'
 import CadastrarPacientePage from './pages/CadastrarPacientePage'
 import ChatPage from './pages/ChatPage'
-
-const STAFF = ['admin', 'teacher']
+import UsuariosPage from './pages/UsuariosPage'
+import { STAFF } from './roles'
 
 function AppRoutes() {
   return (
@@ -23,6 +23,7 @@ function AppRoutes() {
       <Route path="/busca" element={<PrivateRoute roles={STAFF}><BuscaSemanticaPage /></PrivateRoute>} />
       <Route path="/gerar" element={<PrivateRoute roles={STAFF}><GerarPacientePage /></PrivateRoute>} />
       <Route path="/cadastrar" element={<PrivateRoute roles={STAFF}><CadastrarPacientePage /></PrivateRoute>} />
+      <Route path="/usuarios" element={<PrivateRoute roles={STAFF}><UsuariosPage /></PrivateRoute>} />
       <Route path="/chat" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
       <Route path="/chat/:sessionId" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -19,12 +19,18 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  async function login(email, password) {
-    const { data } = await client.post('/auth/login', { email, password })
-    localStorage.setItem('anamnese_token', data.access_token)
-    const me = await client.get('/auth/me')
-    setUser(me.data)
-    return me.data
+  // Retorna { status, user }. Só guarda sessão quando a conta está ativa;
+  // pendente/rejeitada/desativada volta sem token para a tela mostrar o aviso.
+  async function loginWithGoogle(idToken, requestedRole) {
+    const { data } = await client.post('/auth/google', {
+      id_token: idToken,
+      requested_role: requestedRole || null,
+    })
+    if (data.status === 'active' && data.access_token) {
+      localStorage.setItem('anamnese_token', data.access_token)
+      setUser(data.user)
+    }
+    return data
   }
 
   function logout() {
@@ -33,7 +39,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, loginWithGoogle, logout }}>
       {children}
     </AuthContext.Provider>
   )
