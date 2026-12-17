@@ -13,15 +13,21 @@ export default function UsuariosPage() {
   const [tab, setTab] = useState('requests')
   const [requests, setRequests] = useState([])
   const [users, setUsers] = useState([])
+  const [rejected, setRejected] = useState([])
   const [chosen, setChosen] = useState({}) // id -> papel escolhido na aprovação
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
-      const [r, u] = await Promise.all([client.get('/users/requests'), client.get('/users')])
+      const [r, u, x] = await Promise.all([
+        client.get('/users/requests'),
+        client.get('/users'),
+        client.get('/users/requests', { params: { status: 'rejected' } }),
+      ])
       setRequests(r.data)
       setUsers(u.data)
+      setRejected(x.data)
       setError('')
     } catch (err) {
       setError(err.response?.data?.detail || 'Erro ao carregar usuários.')
@@ -45,6 +51,7 @@ export default function UsuariosPage() {
   const approve = (u) => act(u.id, () =>
     client.post(`/users/${u.id}/approve`, { role: chosen[u.id] || u.requested_role }))
   const reject = (u) => act(u.id, () => client.post(`/users/${u.id}/reject`))
+  const reopen = (u) => act(u.id, () => client.post(`/users/${u.id}/reopen`))
   const toggle = (u) => act(u.id, () =>
     client.patch(`/users/${u.id}`, { status: u.status === 'active' ? 'disabled' : 'active' }))
   const changeRole = (u, role) => act(u.id, () => client.patch(`/users/${u.id}`, { role }))
@@ -59,6 +66,10 @@ export default function UsuariosPage() {
         <button role="tab" aria-selected={tab === 'users'}
           className={`btn ${tab === 'users' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('users')}>
           Usuários ({users.length})
+        </button>
+        <button role="tab" aria-selected={tab === 'rejected'}
+          className={`btn ${tab === 'rejected' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('rejected')}>
+          Recusadas ({rejected.length})
         </button>
       </div>
 
@@ -85,6 +96,24 @@ export default function UsuariosPage() {
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="btn btn-primary" disabled={busy === u.id} onClick={() => approve(u)}>Aprovar</button>{' '}
                       <button className="btn btn-danger" disabled={busy === u.id} onClick={() => reject(u)}>Recusar</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : tab === 'rejected' ? (
+            <table>
+              <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil pedido</th><th></th></tr></thead>
+              <tbody>
+                {rejected.length === 0 && <tr><td colSpan={4}>Nenhuma solicitação recusada.</td></tr>}
+                {rejected.map(u => (
+                  <tr key={u.id}>
+                    <td>{u.full_name}</td>
+                    <td>{u.email}</td>
+                    <td>{ROLE_LABELS[u.requested_role] || u.requested_role}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn btn-primary" disabled={busy === u.id} onClick={() => approve(u)}>Aprovar</button>{' '}
+                      <button className="btn btn-outline" disabled={busy === u.id} onClick={() => reopen(u)}>Reabrir como pendente</button>
                     </td>
                   </tr>
                 ))}
