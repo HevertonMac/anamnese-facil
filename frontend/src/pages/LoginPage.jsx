@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLE_LABELS } from '../roles'
+import { isServerWakingUp, wakeServer } from '../api/client'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const REQUESTABLE = ['student', 'teacher', 'coordinator', 'admin']
@@ -25,6 +26,9 @@ export default function LoginPage() {
   const roleRef = useRef(role) // o callback do Google é criado uma vez; lê o papel atual daqui
   roleRef.current = role
 
+  // Começa a acordar o backend assim que a tela abre, antes do usuário clicar em entrar.
+  useEffect(() => { wakeServer() }, [])
+
   useEffect(() => {
     if (!CLIENT_ID) {
       setError('Login com Google não configurado (VITE_GOOGLE_CLIENT_ID).')
@@ -41,7 +45,11 @@ export default function LoginPage() {
         // Ativa mas sem token = papel desconhecido no cadastro: não entra, mas avisa
         else setNotice(data.status === 'active' ? 'norole' : data.status)
       } catch (err) {
-        setError(err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.')
+        setError(
+          isServerWakingUp(err)
+            ? 'O servidor estava inativo e ainda está iniciando. Aguarde alguns segundos e tente novamente.'
+            : err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.'
+        )
       } finally {
         setLoading(false)
       }

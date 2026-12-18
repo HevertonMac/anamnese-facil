@@ -14,6 +14,10 @@ engine = create_async_engine(
     echo=os.environ.get("LOG_LEVEL", "INFO") == "DEBUG",
     pool_size=10,
     max_overflow=20,
+    # Após inatividade (Render free hiberna; o Postgres derruba conexões ociosas) o pool
+    # guarda conexões mortas: testa a conexão antes de usar e recicla as antigas.
+    pool_pre_ping=True,
+    pool_recycle=300,
 )
 
 async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

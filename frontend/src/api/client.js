@@ -25,4 +25,17 @@ client.interceptors.response.use(
   }
 )
 
+// O Render (plano free) hiberna o backend; ao acordar, as primeiras requisições falham
+// sem resposta (Network Error/CORS) ou com 502/503/504. Isso não é erro de credencial.
+export function isServerWakingUp(err) {
+  const s = err.response?.status
+  return !err.response || s === 502 || s === 503 || s === 504
+}
+
+// Acorda o backend (GET /health, fora do prefixo /api/v1) sem bloquear a tela.
+export function wakeServer() {
+  const root = BASE_URL.replace(/\/api\/v1\/?$/, '')
+  return axios.get(`${root}/health`, { timeout: 90000 }).catch(() => {})
+}
+
 export default client

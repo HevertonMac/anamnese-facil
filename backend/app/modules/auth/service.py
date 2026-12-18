@@ -56,7 +56,9 @@ def _verify_google_token_sync(token: str) -> dict:
     from google.auth.transport import requests as g_requests
     from google.oauth2 import id_token
 
-    return id_token.verify_oauth2_token(token, g_requests.Request(), _google_client_id())
+    return id_token.verify_oauth2_token(
+        token, g_requests.Request(), _google_client_id(), clock_skew_in_seconds=10
+    )
 
 
 async def verify_google_token(token: str) -> dict:
@@ -70,8 +72,21 @@ async def verify_google_token(token: str) -> dict:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Login com Google não configurado (GOOGLE_CLIENT_ID)",
         )
+    from google.auth.exceptions import TransportError
+
     try:
-        claims = await asyncio.to_thread(_verify_google_token_sync, token)
+        try:
+            claims = await asyncio.to_thread(_verify_google_token_sync, token)
+        except TransportError:
+            # Servidor recém-acordado: a busca das chaves públicas do Google pode falhar
+            # uma vez. Tenta de novo antes de desistir.
+            await asyncio.sleep(1)
+            claims = await asyncio.to_thread(_verify_google_token_sync, token)
+    except TransportError:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Não foi possível contatar o Google agora. Tente novamente.",
+        )
     except ValueError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token do Google inválido")
     if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):

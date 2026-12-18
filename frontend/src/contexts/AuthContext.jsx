@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import client from '../api/client'
+import client, { isServerWakingUp } from '../api/client'
 
 const AuthContext = createContext(null)
 
@@ -12,7 +12,10 @@ export function AuthProvider({ children }) {
     if (token) {
       client.get('/auth/me')
         .then(r => setUser(r.data))
-        .catch(() => localStorage.removeItem('anamnese_token'))
+        .catch(err => {
+          // Servidor hibernado/acordando não invalida a sessão; só credencial recusada.
+          if (!isServerWakingUp(err)) localStorage.removeItem('anamnese_token')
+        })
         .finally(() => setLoading(false))
     } else {
       setLoading(false)
@@ -22,10 +25,18 @@ export function AuthProvider({ children }) {
   // Retorna { status, user }. Só guarda sessão quando a conta está ativa;
   // pendente/rejeitada/desativada volta sem token para a tela mostrar o aviso.
   async function loginWithGoogle(idToken, requestedRole) {
-    const { data } = await client.post('/auth/google', {
-      id_token: idToken,
-      requested_role: requestedRole || null,
-    })
+    const payload = { id_token: idToken, requested_role: requestedRole || null }
+    let data
+    // Backend hibernado: tenta de novo enquanto ele acorda (~1 min no Render free).
+    for (let attempt = 0; ; attempt++) {
+      try {
+        ;({ data } = await client.post('/auth/google', payload, { timeout: 60000 }))
+        break
+      } catch (err) {
+        if (!isServerWakingUp(err) || attempt >= 3) throw err
+        await new Promise(res => setTimeout(res, 4000))
+      }
+    }
     if (data.status === 'active' && data.access_token) {
       localStorage.setItem('anamnese_token', data.access_token)
       setUser(data.user)
