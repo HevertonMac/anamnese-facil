@@ -46,6 +46,11 @@ async def on_startup() -> None:
         log.error("[DB] Service running WITHOUT database — endpoints may fail")
 
 
+@app.get("/")
+async def root():
+    return {"status": "ok", "service": "anamnese-facil-api"}
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "anamnese-facil-api"}
