@@ -25,6 +25,9 @@ def upgrade() -> None:
             created_by UUID REFERENCES users(id) ON DELETE SET NULL,
             created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
         )""")
+    # Bancos onde o create_all rodou com uma versão anterior do modelo (com `discipline`).
+    op.execute("ALTER TABLE classes DROP COLUMN IF EXISTS discipline")
+    op.execute("ALTER TABLE classes ALTER COLUMN name TYPE VARCHAR(160)")
     op.execute("""
         CREATE TABLE IF NOT EXISTS class_teachers (
             class_id UUID NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
