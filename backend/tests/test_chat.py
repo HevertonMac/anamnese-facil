@@ -288,9 +288,20 @@ async def test_send_message_usa_temperatura_configurada(mock_db_session, monkeyp
 
 # ── escolha de modelo, snapshot da sessão e flag de análise ───────────────────
 
+ASSIGNMENT_PATIENT = uuid.uuid4()
+
+
+def _atribuicao():
+    a = MagicMock()
+    a.id, a.patient_id = uuid.uuid4(), ASSIGNMENT_PATIENT
+    return a
+
+
 @pytest.fixture(autouse=True)
 def _aluno_matriculado(monkeypatch):
     monkeypatch.setattr(service, "has_approved_enrollment", AsyncMock(return_value=True))
+    # O aluno só inicia conversa por uma atribuição de tarefa (validada em tasks/test_tasks.py).
+    monkeypatch.setattr(service, "assignment_for_chat", AsyncMock(return_value=_atribuicao()))
 
 
 async def test_create_session_aluno_sem_matricula_aprovada(mock_db_session, monkeypatch):
@@ -526,3 +537,35 @@ async def test_api_acompanhante_sessao_alheia_403(api_client, mock_db_session, a
     mock_db_session.execute = AsyncMock(return_value=result)
     r = await api_client.post(f"/api/v1/chat/sessions/{other.id}/acompanhante", json={"presente": False})
     assert r.status_code == 403
+
+
+async def test_aluno_conversa_com_o_paciente_da_tarefa_e_ignora_patient_id(mock_db_session):
+    mock_db_session.get = AsyncMock(return_value=make_patient())
+    s = await service.create_session(mock_db_session, _user(), uuid.uuid4(), None, uuid.uuid4())
+    assert s.patient_id == ASSIGNMENT_PATIENT          # o patient_id enviado pelo aluno não vale
+    assert s.assignment_id is not None
+    mock_db_session.get.assert_awaited_once()
+    assert mock_db_session.get.await_args.args[1] == ASSIGNMENT_PATIENT
+
+
+async def test_aluno_sem_tarefa_nao_inicia_conversa(mock_db_session, monkeypatch):
+    from fastapi import HTTPException
+    from app.modules.tasks import service as tasks_service
+    monkeypatch.setattr(service, "assignment_for_chat", tasks_service.assignment_for_chat)
+    with pytest.raises(HTTPException) as e:
+        await service.create_session(mock_db_session, _user(), uuid.uuid4())
+    assert e.value.status_code == 403 and "tarefa" in e.value.detail
+
+
+async def test_equipe_escolhe_o_paciente_sem_tarefa(mock_db_session):
+    mock_db_session.get = AsyncMock(return_value=make_patient())
+    pid = uuid.uuid4()
+    s = await service.create_session(mock_db_session, _user("teacher"), pid)
+    assert s.patient_id == pid and s.assignment_id is None
+
+
+async def test_equipe_sem_paciente_422(mock_db_session):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        await service.create_session(mock_db_session, _user("admin"), None)
+    assert e.value.status_code == 422

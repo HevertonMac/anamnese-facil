@@ -44,7 +44,7 @@ async def create_session(
     body: SessionCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
     """Inicia uma sessão de anamnese com um paciente virtual."""
-    return await service.create_session(db, user, body.patient_id, body.model)
+    return await service.create_session(db, user, body.patient_id, body.model, body.assignment_id)
 
 
 @router.get("/sessions", response_model=list[SessionOut])

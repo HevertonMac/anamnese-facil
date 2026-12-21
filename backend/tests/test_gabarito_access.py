@@ -53,9 +53,14 @@ def _result(value=None, rows=None, first=None):
     return r
 
 
-def _detail_db(db, patient, finished_session: bool):
-    """1ª consulta = paciente; 2ª = existe sessão encerrada do aluno com esse paciente?"""
-    db.execute = AsyncMock(side_effect=[_result(value=patient), _result(first=(uuid.uuid4(),) if finished_session else None)])
+def _detail_db(db, patient, finished_session: bool, assigned: bool = True):
+    """1ª consulta = paciente; 2ª = o paciente foi atribuído ao aluno por uma tarefa?;
+    3ª = existe sessão encerrada do aluno com esse paciente?"""
+    db.execute = AsyncMock(side_effect=[
+        _result(value=patient),
+        _result(first=(uuid.uuid4(),) if assigned else None),
+        _result(first=(uuid.uuid4(),) if finished_session else None),
+    ])
 
 
 def _patient():
@@ -95,7 +100,7 @@ class TestDetalheDoCaso:
         _detail_db(mock_db_session, _patient(), finished_session=False)
         pid = uuid.uuid4()
         await api_client.get(f"/api/v1/kb/patients/{pid}")
-        sql = mock_db_session.execute.await_args_list[1].args[0]
+        sql = mock_db_session.execute.await_args_list[2].args[0]
         compiled = sql.compile(compile_kwargs={"literal_binds": False})
         text = str(sql)
         assert "simulation_sessions.student_id" in text and "simulation_sessions.patient_id" in text
@@ -110,6 +115,13 @@ class TestDetalheDoCaso:
         assert r.json()["acesso"] == "completo"
         assert "diagnostico_principal" in r.json()
         assert mock_db_session.execute.await_count == 1
+
+    async def test_aluno_nao_ve_paciente_nao_atribuido(self, api_client, mock_db_session):
+        _as("student")
+        _detail_db(mock_db_session, _patient(), finished_session=False, assigned=False)
+        r = await api_client.get(f"/api/v1/kb/patients/{uuid.uuid4()}")
+        assert r.status_code == 404
+        assert "Pneumotórax" not in r.text
 
     async def test_aluno_paciente_inexistente_404(self, api_client, mock_db_session):
         _as("student")

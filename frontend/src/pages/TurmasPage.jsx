@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import Layout from '../components/Layout'
 import client from '../api/client'
+import ClassTasks from '../components/ClassTasks'
 
 const ENROLL_BADGE = { pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red' }
 const ENROLL_LABEL = { pending: 'Pendente', approved: 'Aprovado', rejected: 'Recusado' }
@@ -10,7 +11,8 @@ export default function TurmasPage() {
   const [classes, setClasses] = useState([])
   const [teachers, setTeachers] = useState([])
   const [form, setForm] = useState(EMPTY)
-  const [open, setOpen] = useState(null) // turma com a lista de alunos aberta
+  const [open, setOpen] = useState(null) // turma com o painel aberto
+  const [panel, setPanel] = useState('alunos') // alunos | tarefas
   const [enrollments, setEnrollments] = useState([])
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
@@ -38,7 +40,7 @@ export default function TurmasPage() {
     try {
       await fn()
       await load()
-      if (open) await loadEnrollments(open)
+      if (open && panel === 'alunos') await loadEnrollments(open)
     } catch (err) {
       setError(err.response?.data?.detail || 'Não foi possível concluir a ação.')
     } finally {
@@ -54,10 +56,11 @@ export default function TurmasPage() {
     })
   }
 
-  async function toggleStudents(c) {
-    if (open === c.id) { setOpen(null); return }
+  async function openPanel(c, which) {
+    if (open === c.id && panel === which) { setOpen(null); return }
     try {
-      await loadEnrollments(c.id)
+      if (which === 'alunos') await loadEnrollments(c.id)
+      setPanel(which)
       setOpen(c.id)
     } catch (err) {
       setError(err.response?.data?.detail || 'Erro ao carregar alunos.')
@@ -139,7 +142,8 @@ export default function TurmasPage() {
                     <td>{c.approved_count} aprovados{c.pending_count > 0 && ` · ${c.pending_count} pendentes`}</td>
                     <td><span className={`badge ${c.status === 'open' ? 'badge-green' : 'badge-gray'}`}>{c.status === 'open' ? 'Aberta' : 'Fechada'}</span></td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className="btn btn-outline" onClick={() => toggleStudents(c)}>{open === c.id ? 'Ocultar alunos' : 'Alunos'}</button>{' '}
+                      <button className="btn btn-outline" onClick={() => openPanel(c, 'alunos')}>{open === c.id && panel === 'alunos' ? 'Ocultar alunos' : 'Alunos'}</button>{' '}
+                      <button className="btn btn-outline" onClick={() => openPanel(c, 'tarefas')}>{open === c.id && panel === 'tarefas' ? 'Ocultar tarefas' : 'Tarefas'}</button>{' '}
                       <button className="btn btn-outline" disabled={busy === c.id} onClick={() => toggleStatus(c)}>
                         {c.status === 'open' ? 'Fechar' : 'Reabrir'}
                       </button>
@@ -148,7 +152,7 @@ export default function TurmasPage() {
                   {open === c.id && (
                     <tr>
                       <td colSpan={5}>
-                        {enrollments.length === 0 ? 'Nenhum pedido de matrícula.' : enrollments.map(en => (
+                        {panel === 'tarefas' ? <ClassTasks classId={c.id} /> : enrollments.length === 0 ? 'Nenhum pedido de matrícula.' : enrollments.map(en => (
                           <div key={en.id} className="flex-row" style={{ gap: 12, padding: '6px 0' }}>
                             <span style={{ flex: 1 }}>{en.student_name} · {en.student_email}</span>
                             <span className={`badge ${ENROLL_BADGE[en.status]}`}>{ENROLL_LABEL[en.status]}</span>

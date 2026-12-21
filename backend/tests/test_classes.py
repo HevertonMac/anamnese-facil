@@ -119,9 +119,13 @@ async def test_responsavel_decide_matricula(api_client, mock_db_session, monkeyp
     pedido.id = uuid.uuid4()
     mock_db_session.get = AsyncMock(side_effect=[pedido, MagicMock(full_name="Ana", email="a@x.com")])
     monkeypatch.setattr(classes_service, "can_manage_class", AsyncMock(return_value=True))
+    atribui = AsyncMock(return_value=0)
+    monkeypatch.setattr(classes_router.task_service, "assign_new_student", atribui)
     r = await api_client.post(f"/api/v1/classes/enrollments/{pedido.id}/{acao}")
     assert r.status_code == 200, r.text
     assert (pedido.status, pedido.decided_by) == (esperado, prof.id)
+    # só quem foi aprovado recebe as tarefas aleatórias que já existiam
+    assert atribui.await_count == (1 if acao == "approve" else 0)
 
 
 async def test_professor_de_outra_turma_nao_decide(api_client, mock_db_session, monkeypatch):

@@ -20,6 +20,7 @@ from app.db.models import ClassEnrollment, ClassTeacher, SchoolClass, User
 from app.modules.auth import roles
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service
+from app.modules.tasks import service as task_service
 from app.modules.classes.service import APPROVED, CLOSED, OPEN, PENDING, REJECTED
 
 router = APIRouter(prefix="/classes", tags=["classes"])
@@ -289,6 +290,9 @@ async def _decide(enrollment_id: uuid.UUID, new_status: str, actor: User, db: As
     enrollment.status = new_status
     enrollment.decided_by = actor.id
     enrollment.decided_at = datetime.now(timezone.utc)
+    if new_status == APPROVED:
+        # Quem entra depois recebe as tarefas aleatórias que já estavam abertas na turma.
+        await task_service.assign_new_student(db, enrollment.student_id, enrollment.class_id)
     await db.commit()
     student = await db.get(User, enrollment.student_id)
     return EnrollmentOut(

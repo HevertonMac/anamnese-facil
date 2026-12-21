@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import useChatConfig from '../hooks/useChatConfig'
+import StudentTasks from '../components/StudentTasks'
+import { useAuth } from '../contexts/AuthContext'
 
 function errorMessage(err, fallback) {
   const d = err.response?.data?.detail
@@ -218,9 +220,11 @@ function ChatSession({ sessionId }) {
 
 export default function ChatPage() {
   const { sessionId } = useParams()
+  const { user } = useAuth()
+  const isStudent = user?.role === 'student'
   return (
-    <Layout title="Chat com paciente virtual">
-      {sessionId ? <ChatSession key={sessionId} sessionId={sessionId} /> : <PatientPicker />}
+    <Layout title={isStudent && !sessionId ? 'Minhas tarefas' : 'Chat com paciente virtual'}>
+      {sessionId ? <ChatSession key={sessionId} sessionId={sessionId} /> : isStudent ? <StudentTasks /> : <PatientPicker />}
     </Layout>
   )
 }

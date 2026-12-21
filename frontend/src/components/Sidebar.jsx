@@ -13,7 +13,7 @@ const NAV_ITEMS = [
     icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
   },
   {
-    to: '/chat', label: 'Chat com Paciente',
+    to: '/chat', label: 'Chat com Paciente', studentLabel: 'Minhas tarefas',
     icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
   },
   {
@@ -61,7 +61,7 @@ export default function Sidebar() {
       <div className="sidebar-section-label">Menu</div>
 
       <nav style={{ flex: 1 }}>
-        {NAV_ITEMS.filter(i => (!i.staff || isStaff(user)) && (!i.student || user?.role === 'student')).map(({ to, icon, label }) => (
+        {NAV_ITEMS.filter(i => (!i.staff || isStaff(user)) && (!i.student || user?.role === 'student')).map(({ to, icon, label, studentLabel }) => (
           <NavLink
             key={to}
             to={to}
@@ -69,7 +69,7 @@ export default function Sidebar() {
             className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}
           >
             {icon}
-            {label}
+            {user?.role === 'student' && studentLabel ? studentLabel : label}
           </NavLink>
         ))}
       </nav>

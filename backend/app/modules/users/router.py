@@ -15,7 +15,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import ClassEnrollment, ClassTeacher, EvaluationReport, SimulationSession, User
+from app.db.models import ClassEnrollment, ClassTeacher, EvaluationReport, SimulationSession, TaskAssignment, User
 from app.modules.auth import roles
 from app.modules.auth.router import require_staff, user_out
 from app.modules.auth.schemas import UserOut
@@ -206,6 +206,7 @@ async def delete_user(
         # O relatório não tem cascade no banco; mensagens caem junto com a sessão.
         await db.execute(delete(EvaluationReport).where(EvaluationReport.session_id == s.id))
         await db.delete(s)
+    await db.execute(delete(TaskAssignment).where(TaskAssignment.student_id == target.id))
     # Matrículas e vínculos de turma (o banco também faz cascade; explícito por segurança).
     await db.execute(delete(ClassEnrollment).where(ClassEnrollment.student_id == target.id))
     await db.execute(delete(ClassTeacher).where(ClassTeacher.teacher_id == target.id))
