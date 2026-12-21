@@ -538,3 +538,31 @@ tr:hover td { background: var(--tint); }
 .chat-bubble-patient { background: #F1F5F9; color: #1E293B; border-bottom-left-radius: 3px; }
 .chat-input { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid #E2E8F0; }
 .chat-input .form-control { flex: 1; }
+
+/* ─── Turmas ──────────────────────────────── */
+.turma-form { display: grid; gap: 4px; }
+.turma-form-title { margin: 0; font-family: 'DM Sans', sans-serif; font-size: 17px; color: var(--navy); }
+.turma-form-sub { margin: 2px 0 14px; font-size: 13px; }
+.turma-form-hint { margin: 8px 0 0; font-size: 12px; }
+.turma-grid { display: grid; grid-template-columns: 160px 1fr; gap: 14px; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .15s;
+}
+.chip:hover { border-color: var(--blue-i); }
+.chip-on { background: var(--blue-p); border-color: var(--blue-p); color: #fff; font-weight: 600; }
+.chip:focus-visible { outline: 3px solid rgba(46,106,230,.3); outline-offset: 1px; }
+.turma-form-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border);
+}
+.turma-preview { font-size: 13.5px; }
+@media (max-width: 560px) { .turma-grid { grid-template-columns: 1fr; } }
