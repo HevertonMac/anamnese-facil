@@ -288,6 +288,26 @@ async def test_send_message_usa_temperatura_configurada(mock_db_session, monkeyp
 
 # ── escolha de modelo, snapshot da sessão e flag de análise ───────────────────
 
+@pytest.fixture(autouse=True)
+def _aluno_matriculado(monkeypatch):
+    monkeypatch.setattr(service, "has_approved_enrollment", AsyncMock(return_value=True))
+
+
+async def test_create_session_aluno_sem_matricula_aprovada(mock_db_session, monkeypatch):
+    from fastapi import HTTPException
+    monkeypatch.setattr(service, "has_approved_enrollment", AsyncMock(return_value=False))
+    with pytest.raises(HTTPException) as e:
+        await service.create_session(mock_db_session, _user(), uuid.uuid4())
+    assert e.value.status_code == 403 and "matriculado" in e.value.detail
+
+
+async def test_create_session_equipe_nao_precisa_de_matricula(mock_db_session, monkeypatch):
+    monkeypatch.setattr(service, "has_approved_enrollment", AsyncMock(return_value=False))
+    mock_db_session.get = AsyncMock(return_value=make_patient())
+    s = await service.create_session(mock_db_session, _user("teacher"), uuid.uuid4())
+    assert s.student_id is not None
+
+
 async def test_create_session_admin_escolhe_modelo_e_grava_contexto(mock_db_session):
     admin = _user("admin")
     mock_db_session.get = AsyncMock(return_value=make_patient())

@@ -1,0 +1,137 @@
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import Layout from '../components/Layout'
+import client from '../api/client'
+
+const ENROLL_BADGE = { pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red' }
+const ENROLL_LABEL = { pending: 'Pendente', approved: 'Aprovado', rejected: 'Recusado' }
+const EMPTY = { period: '', name: '', teacher_ids: [] }
+
+export default function TurmasPage() {
+  const [classes, setClasses] = useState([])
+  const [teachers, setTeachers] = useState([])
+  const [form, setForm] = useState(EMPTY)
+  const [open, setOpen] = useState(null) // turma com a lista de alunos aberta
+  const [enrollments, setEnrollments] = useState([])
+  const [busy, setBusy] = useState(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [c, t] = await Promise.all([client.get('/classes'), client.get('/classes/teachers')])
+      setClasses(c.data)
+      setTeachers(t.data)
+      setError('')
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Erro ao carregar turmas.')
+    }
+  }, [])
+
+  const loadEnrollments = useCallback(async (id) => {
+    const { data } = await client.get(`/classes/${id}/enrollments`)
+    setEnrollments(data)
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  async function act(id, fn) {
+    setBusy(id)
+    try {
+      await fn()
+      await load()
+      if (open) await loadEnrollments(open)
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Não foi possível concluir a ação.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function create(e) {
+    e.preventDefault()
+    await act('new', async () => {
+      await client.post('/classes', form)
+      setForm(EMPTY)
+    })
+  }
+
+  async function toggleStudents(c) {
+    if (open === c.id) { setOpen(null); return }
+    try {
+      await loadEnrollments(c.id)
+      setOpen(c.id)
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Erro ao carregar alunos.')
+    }
+  }
+
+  const toggleStatus = (c) => act(c.id, () =>
+    client.patch(`/classes/${c.id}`, { status: c.status === 'open' ? 'closed' : 'open' }))
+  const decide = (en, action) => act(en.id, () => client.post(`/classes/enrollments/${en.id}/${action}`))
+
+  return (
+    <Layout title="Turmas">
+      {error && <div className="alert alert-error">{error}</div>}
+
+      <div className="card mb-16">
+        <form onSubmit={create} style={{ display: 'grid', gap: 12, padding: 16 }}>
+          <strong>Nova turma</strong>
+          <div className="flex-row" style={{ gap: 12 }}>
+            <input className="form-control" style={{ maxWidth: 140 }} placeholder="Período (2026.3)"
+              value={form.period} onChange={e => setForm({ ...form, period: e.target.value })} required />
+            <input className="form-control" placeholder="Disciplina (ex.: Anamnese em cavalos)"
+              value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+          </div>
+          <label>
+            Professores responsáveis
+            <select multiple className="form-control" value={form.teacher_ids}
+              onChange={e => setForm({ ...form, teacher_ids: [...e.target.selectedOptions].map(o => o.value) })}>
+              {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+            </select>
+          </label>
+          <div><button className="btn btn-primary" disabled={busy === 'new'}>Criar turma</button></div>
+        </form>
+      </div>
+
+      <div className="card">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Turma</th><th>Professores</th><th>Alunos</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {classes.length === 0 && <tr><td colSpan={5}>Nenhuma turma.</td></tr>}
+              {classes.map(c => (
+                <Fragment key={c.id}>
+                  <tr>
+                    <td>{c.title}</td>
+                    <td>{c.teachers.map(t => t.full_name).join(', ') || '—'}</td>
+                    <td>{c.approved_count} aprovados{c.pending_count > 0 && ` · ${c.pending_count} pendentes`}</td>
+                    <td><span className={`badge ${c.status === 'open' ? 'badge-green' : 'badge-gray'}`}>{c.status === 'open' ? 'Aberta' : 'Fechada'}</span></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn btn-outline" onClick={() => toggleStudents(c)}>{open === c.id ? 'Ocultar alunos' : 'Alunos'}</button>{' '}
+                      <button className="btn btn-outline" disabled={busy === c.id} onClick={() => toggleStatus(c)}>
+                        {c.status === 'open' ? 'Fechar' : 'Reabrir'}
+                      </button>
+                    </td>
+                  </tr>
+                  {open === c.id && (
+                    <tr>
+                      <td colSpan={5}>
+                        {enrollments.length === 0 ? 'Nenhum pedido de matrícula.' : enrollments.map(en => (
+                          <div key={en.id} className="flex-row" style={{ gap: 12, padding: '6px 0' }}>
+                            <span style={{ flex: 1 }}>{en.student_name} · {en.student_email}</span>
+                            <span className={`badge ${ENROLL_BADGE[en.status]}`}>{ENROLL_LABEL[en.status]}</span>
+                            {en.status !== 'approved' && <button className="btn btn-primary" disabled={busy === en.id} onClick={() => decide(en, 'approve')}>Aprovar</button>}
+                            {en.status !== 'rejected' && <button className="btn btn-danger" disabled={busy === en.id} onClick={() => decide(en, 'reject')}>Recusar</button>}
+                          </div>
+                        ))}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Layout>
+  )
+}
