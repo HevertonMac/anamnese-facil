@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
+import TurmasPage from './pages/TurmasPage'
+import MatriculaPage from './pages/MatriculaPage'
 import PrivateRoute from './components/PrivateRoute'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
@@ -23,6 +25,8 @@ function AppRoutes() {
       <Route path="/busca" element={<PrivateRoute roles={STAFF}><BuscaSemanticaPage /></PrivateRoute>} />
       <Route path="/gerar" element={<PrivateRoute roles={STAFF}><GerarPacientePage /></PrivateRoute>} />
       <Route path="/cadastrar" element={<PrivateRoute roles={STAFF}><CadastrarPacientePage /></PrivateRoute>} />
+      <Route path="/turmas" element={<PrivateRoute roles={STAFF}><TurmasPage /></PrivateRoute>} />
+      <Route path="/matricula" element={<PrivateRoute roles={['student']} skipEnrollment><MatriculaPage /></PrivateRoute>} />
       <Route path="/usuarios" element={<PrivateRoute roles={STAFF}><UsuariosPage /></PrivateRoute>} />
       <Route path="/chat" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
       <Route path="/chat/:sessionId" element={<PrivateRoute><ChatPage /></PrivateRoute>} />

@@ -193,3 +193,48 @@ class EvaluationReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     session: Mapped[SimulationSession] = relationship(back_populates="evaluation")
+
+
+class SchoolClass(Base):
+    """Turma (= disciplina): alunos pedem matrícula, professores aprovam."""
+    __tablename__ = "classes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)  # nome da disciplina/turma
+    period: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)  # ex.: 2026.1
+    # open | closed
+    status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClassTeacher(Base):
+    """Professor responsável por uma turma (uma turma pode ter vários)."""
+    __tablename__ = "class_teachers"
+
+    class_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("classes.id", ondelete="CASCADE"), primary_key=True
+    )
+    teacher_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class ClassEnrollment(Base):
+    """Pedido de matrícula de um aluno em uma turma."""
+    __tablename__ = "class_enrollments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    class_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("classes.id", ondelete="CASCADE"))
+    student_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"))
+    # pending | approved | rejected
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    decided_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("class_id", "student_id", name="uq_enrollment_class_student"),)

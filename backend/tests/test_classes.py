@@ -1,0 +1,159 @@
+"""Turmas (período - disciplina): criação pela equipe, matrícula do aluno e decisão dos professores."""
+from __future__ import annotations
+
+import uuid
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from app.main import app
+from app.modules.auth.router import get_current_user
+from app.modules.classes import router as classes_router
+from app.modules.classes import service as classes_service
+
+pytestmark = pytest.mark.asyncio
+
+
+def _as(role):
+    actor = MagicMock()
+    actor.id = uuid.uuid4()
+    actor.role = role
+    app.dependency_overrides[get_current_user] = lambda: actor
+    return actor
+
+
+def _turma(status="open", period="2026.3", name="Anamnese em cavalos"):
+    c = MagicMock()
+    c.id, c.status, c.period, c.name = uuid.uuid4(), status, period, name
+    return c
+
+
+def _sem_dados(db, scalars=()):
+    r = MagicMock()
+    r.all.return_value = []
+    r.scalars.return_value.all.return_value = list(scalars)
+    r.scalar_one_or_none.return_value = None
+    db.execute = AsyncMock(return_value=r)
+
+
+async def test_titulo_junta_periodo_e_disciplina():
+    assert classes_router._title(_turma()) == "2026.3 - Anamnese em cavalos"
+
+
+@pytest.mark.parametrize("role", ["admin", "coordinator", "teacher"])
+async def test_equipe_cria_turma(api_client, mock_db_session, role):
+    ator = _as(role)
+    _sem_dados(mock_db_session, scalars=[ator.id])  # consulta que valida os responsáveis
+    r = await api_client.post("/api/v1/classes", json={"name": "Anamnese em cavalos", "period": "2026.3"})
+    assert r.status_code == 201, r.text
+    criada = mock_db_session.add.call_args_list[0].args[0]
+    assert criada.created_by == ator.id and criada.status == "open"
+    if role == "teacher":  # professor que cria vira responsável
+        vinculos = [c.args[0] for c in mock_db_session.add.call_args_list if hasattr(c.args[0], "teacher_id")]
+        assert [v.teacher_id for v in vinculos] == [ator.id]
+
+
+async def test_aluno_nao_cria_turma(api_client):
+    _as("student")
+    r = await api_client.post("/api/v1/classes", json={"name": "X", "period": "2026.1"})
+    assert r.status_code == 403
+
+
+async def test_periodo_e_obrigatorio(api_client):
+    _as("admin")
+    assert (await api_client.post("/api/v1/classes", json={"name": "X"})).status_code == 422
+
+
+async def test_aluno_pede_matricula(api_client, mock_db_session, monkeypatch):
+    aluno = _as("student")
+    turma = _turma()
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    _sem_dados(mock_db_session)
+    r = await api_client.post(f"/api/v1/classes/{turma.id}/enroll")
+    assert r.status_code == 200, r.text
+    pedido = mock_db_session.add.call_args_list[0].args[0]
+    assert (pedido.student_id, pedido.status) == (aluno.id, "pending")
+
+
+async def test_nao_pede_matricula_em_turma_fechada(api_client, mock_db_session, monkeypatch):
+    _as("student")
+    turma = _turma(status="closed")
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    assert (await api_client.post(f"/api/v1/classes/{turma.id}/enroll")).status_code == 409
+
+
+async def test_nao_duplica_pedido(api_client, mock_db_session, monkeypatch):
+    _as("student")
+    turma = _turma()
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    existente = MagicMock(status="pending")
+    r = MagicMock()
+    r.scalar_one_or_none.return_value = existente
+    mock_db_session.execute = AsyncMock(return_value=r)
+    assert (await api_client.post(f"/api/v1/classes/{turma.id}/enroll")).status_code == 409
+
+
+async def test_pedido_recusado_pode_ser_refeito(api_client, mock_db_session, monkeypatch):
+    _as("student")
+    turma = _turma()
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    existente = MagicMock(status="rejected")
+    r = MagicMock()
+    r.scalar_one_or_none.return_value = existente
+    r.all.return_value = []
+    r.scalars.return_value.all.return_value = []
+    mock_db_session.execute = AsyncMock(return_value=r)
+    assert (await api_client.post(f"/api/v1/classes/{turma.id}/enroll")).status_code == 200
+    assert existente.status == "pending"
+
+
+async def test_equipe_nao_pede_matricula(api_client):
+    _as("teacher")
+    assert (await api_client.post(f"/api/v1/classes/{uuid.uuid4()}/enroll")).status_code == 403
+
+
+@pytest.mark.parametrize("acao,esperado", [("approve", "approved"), ("reject", "rejected")])
+async def test_responsavel_decide_matricula(api_client, mock_db_session, monkeypatch, acao, esperado):
+    prof = _as("teacher")
+    pedido = MagicMock(status="pending", class_id=uuid.uuid4(), student_id=uuid.uuid4(), created_at=None)
+    pedido.id = uuid.uuid4()
+    mock_db_session.get = AsyncMock(side_effect=[pedido, MagicMock(full_name="Ana", email="a@x.com")])
+    monkeypatch.setattr(classes_service, "can_manage_class", AsyncMock(return_value=True))
+    r = await api_client.post(f"/api/v1/classes/enrollments/{pedido.id}/{acao}")
+    assert r.status_code == 200, r.text
+    assert (pedido.status, pedido.decided_by) == (esperado, prof.id)
+
+
+async def test_professor_de_outra_turma_nao_decide(api_client, mock_db_session, monkeypatch):
+    _as("teacher")
+    pedido = MagicMock(status="pending", class_id=uuid.uuid4())
+    mock_db_session.get = AsyncMock(return_value=pedido)
+    monkeypatch.setattr(classes_service, "can_manage_class", AsyncMock(return_value=False))
+    r = await api_client.post(f"/api/v1/classes/enrollments/{uuid.uuid4()}/approve")
+    assert r.status_code == 403 and pedido.status == "pending"
+
+
+async def test_aluno_nao_decide_matricula(api_client):
+    _as("student")
+    assert (await api_client.post(f"/api/v1/classes/enrollments/{uuid.uuid4()}/approve")).status_code == 403
+
+
+@pytest.mark.parametrize("role,vinculado,esperado", [
+    ("admin", False, True), ("coordinator", False, True),
+    ("teacher", True, True), ("teacher", False, False), ("student", True, False),
+])
+async def test_quem_gere_a_turma(mock_db_session, role, vinculado, esperado):
+    user = MagicMock(id=uuid.uuid4(), role=role)
+    r = MagicMock()
+    r.first.return_value = (1,) if vinculado else None
+    mock_db_session.execute = AsyncMock(return_value=r)
+    assert await classes_service.can_manage_class(mock_db_session, user, uuid.uuid4()) is esperado
+
+
+async def test_fechar_turma_exige_gestao(api_client, mock_db_session, monkeypatch):
+    _as("teacher")
+    turma = _turma()
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    monkeypatch.setattr(classes_service, "can_manage_class", AsyncMock(return_value=False))
+    r = await api_client.patch(f"/api/v1/classes/{turma.id}", json={"status": "closed"})
+    assert r.status_code == 403 and turma.status == "open"

@@ -17,6 +17,8 @@ from app.modules.chat.llm.base import LLMError, LLMNotConfigured
 from app.modules.chat.llm.factory import get_provider
 from app.modules.chat.prompt import acompanhante_label, build_system_prompt, presence_block
 
+from app.modules.classes.service import has_approved_enrollment
+
 log = logging.getLogger(__name__)
 
 
@@ -24,6 +26,8 @@ async def create_session(
     db: AsyncSession, user: User, patient_id: uuid.UUID, model: str | None = None
 ) -> SimulationSession:
     provider = config.provider_name()
+    if user.role == "student" and not await has_approved_enrollment(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Você precisa estar matriculado em uma turma para iniciar uma simulação")
     if model is not None:
         if user.role != "admin":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas administradores podem escolher o modelo")
