@@ -73,22 +73,55 @@ export default function TurmasPage() {
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="card mb-16">
-        <form onSubmit={create} style={{ display: 'grid', gap: 12, padding: 16 }}>
-          <strong>Nova turma</strong>
-          <div className="flex-row" style={{ gap: 12 }}>
-            <input className="form-control" style={{ maxWidth: 140 }} placeholder="Período (2026.3)"
-              value={form.period} onChange={e => setForm({ ...form, period: e.target.value })} required />
-            <input className="form-control" placeholder="Disciplina (ex.: Anamnese em cavalos)"
-              value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+        <form onSubmit={create} className="turma-form">
+          <div>
+            <h2 className="turma-form-title">Nova turma</h2>
+            <p className="text-muted turma-form-sub">A turma é o período mais o nome da disciplina.</p>
           </div>
-          <label>
-            Professores responsáveis
-            <select multiple className="form-control" value={form.teacher_ids}
-              onChange={e => setForm({ ...form, teacher_ids: [...e.target.selectedOptions].map(o => o.value) })}>
-              {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
-            </select>
-          </label>
-          <div><button className="btn btn-primary" disabled={busy === 'new'}>Criar turma</button></div>
+
+          <div className="turma-grid">
+            <div className="form-group">
+              <label className="form-label" htmlFor="turma-periodo">Período</label>
+              <input id="turma-periodo" className="form-control" placeholder="2026.3"
+                value={form.period} onChange={e => setForm({ ...form, period: e.target.value })} required maxLength={30} />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="turma-nome">Disciplina</label>
+              <input id="turma-nome" className="form-control" placeholder="Anamnese em cavalos"
+                value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required maxLength={160} />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <span className="form-label">Professores responsáveis</span>
+            <div className="chip-list" role="group" aria-label="Professores responsáveis">
+              {teachers.length === 0 && <span className="text-muted">Nenhum professor disponível.</span>}
+              {teachers.map(t => {
+                const on = form.teacher_ids.includes(t.id)
+                return (
+                  <button type="button" key={t.id} className={`chip${on ? ' chip-on' : ''}`} aria-pressed={on}
+                    onClick={() => setForm({
+                      ...form,
+                      teacher_ids: on ? form.teacher_ids.filter(id => id !== t.id) : [...form.teacher_ids, t.id],
+                    })}>
+                    {on ? '✓ ' : ''}{t.full_name}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-muted turma-form-hint">Toque para marcar ou desmarcar. Se você é professor, já entra como responsável.</p>
+          </div>
+
+          <div className="turma-form-footer">
+            <span className="turma-preview">
+              {form.period.trim() || form.name.trim()
+                ? <>Prévia: <strong>{[form.period.trim(), form.name.trim()].filter(Boolean).join(' - ')}</strong></>
+                : <span className="text-muted">Preencha o período e a disciplina.</span>}
+            </span>
+            <button className="btn btn-primary" disabled={busy === 'new' || !form.period.trim() || !form.name.trim()}>
+              {busy === 'new' ? 'Criando...' : 'Criar turma'}
+            </button>
+          </div>
         </form>
       </div>
 
