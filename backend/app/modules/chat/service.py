@@ -18,12 +18,17 @@ from app.modules.chat.llm.factory import get_provider
 from app.modules.chat.prompt import acompanhante_label, build_system_prompt, presence_block
 
 from app.modules.classes.service import has_approved_enrollment
+from app.modules.tasks.service import assignment_for_chat
 
 log = logging.getLogger(__name__)
 
 
 async def create_session(
-    db: AsyncSession, user: User, patient_id: uuid.UUID, model: str | None = None
+    db: AsyncSession,
+    user: User,
+    patient_id: uuid.UUID | None,
+    model: str | None = None,
+    assignment_id: uuid.UUID | None = None,
 ) -> SimulationSession:
     provider = config.provider_name()
     if user.role == "student" and not await has_approved_enrollment(db, user):
@@ -33,6 +38,14 @@ async def create_session(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas administradores podem escolher o modelo")
         if provider != "openai" or model not in config.allowed_models():
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Modelo não permitido: {model}")
+    if user.role == "student":
+        # Aluno só conversa com o paciente que uma tarefa atribuiu a ele.
+        assignment = await assignment_for_chat(db, user, assignment_id)
+        patient_id = assignment.patient_id
+    elif patient_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Informe o paciente")
+    else:
+        assignment = None
     patient = await db.get(VirtualPatient, patient_id)
     if patient is None or not patient.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Paciente não encontrado")
@@ -41,6 +54,7 @@ async def create_session(
     session = SimulationSession(
         patient_id=patient_id,
         student_id=user.id,
+        assignment_id=assignment.id if assignment else None,
         status="active",
         provider=provider,
         model=model or config.model_name(provider),

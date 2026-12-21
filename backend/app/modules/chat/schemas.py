@@ -9,7 +9,9 @@ from pydantic import BaseModel, Field
 
 
 class SessionCreate(BaseModel):
-    patient_id: uuid.UUID
+    # Aluno inicia pela atribuição da tarefa (o paciente vem dela); a equipe escolhe o paciente.
+    patient_id: Optional[uuid.UUID] = None
+    assignment_id: Optional[uuid.UUID] = None
     model: Optional[str] = None  # só admin; deve estar em CHAT_ALLOWED_MODELS
 
 

@@ -173,7 +173,7 @@ export default function PacienteDetalhe() {
           <p className="text-muted" style={{ marginTop: 0 }}>
             O diagnóstico e os detalhes do caso ficam disponíveis depois que você encerrar uma conversa com este paciente.
           </p>
-          <Link className="btn btn-primary" to={`/chat?paciente=${patient.id}`}>Conversar com este paciente</Link>
+          <Link className="btn btn-primary" to="/chat">Ir para minhas tarefas</Link>
         </div>
       </Layout>
     )

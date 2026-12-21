@@ -157,6 +157,10 @@ class SimulationSession(Base):
     # Acompanhante (ex.: mãe). Nulos quando o caso não tem acompanhante; presente=True até o aluno pedir que saia.
     acompanhante_label: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     acompanhante_presente: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    # Tarefa que originou a sessão (aluno só conversa com pacientes atribuídos por tarefa).
+    assignment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("task_assignments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     patient: Mapped[VirtualPatient] = relationship(back_populates="simulation_sessions")
     student: Mapped[User] = relationship(back_populates="simulation_sessions")
@@ -238,3 +242,48 @@ class ClassEnrollment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("class_id", "student_id", name="uq_enrollment_class_student"),)
+
+
+class ClassTask(Base):
+    """Tarefa de uma turma: atribui pacientes virtuais aos alunos."""
+    __tablename__ = "class_tasks"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    class_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("classes.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    due_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # random: sorteia entre o conjunto de pacientes para todos os alunos (inclusive os que entrarem depois)
+    # manual: o professor escolhe o paciente de cada aluno
+    mode: Mapped[str] = mapped_column(String(10), nullable=False)
+    # open | closed
+    status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClassTaskPatient(Base):
+    """Conjunto de pacientes de onde o sorteio de uma tarefa aleatória sai."""
+    __tablename__ = "class_task_patients"
+
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("class_tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    patient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("virtual_patients.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class TaskAssignment(Base):
+    """Paciente atribuído a um aluno em uma tarefa."""
+    __tablename__ = "task_assignments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("class_tasks.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("virtual_patients.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("task_id", "student_id", name="uq_assignment_task_student"),)

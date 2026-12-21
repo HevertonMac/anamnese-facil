@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.db.models import (
     ComplexidadeEnum, ConversationMessage, EixoA, EvaluationReport, KnowledgeChunk,
-    SimulationSession, User, VirtualPatient,
+    SimulationSession, TaskAssignment, User, VirtualPatient,
 )
 from app.modules.auth.router import get_current_user, is_staff, require_admin, require_staff
+from app.modules.tasks.service import is_patient_assigned
 from app.schemas.patient import (
     KnowledgeSearchRequest, KnowledgeSearchResult,
     VirtualPatientCreate, VirtualPatientDetail, VirtualPatientResponse,
@@ -58,6 +59,9 @@ async def list_patients(
         q = q.where(or_(VirtualPatient.eixo_a == eixo_a, VirtualPatient.eixo_a_secundario == eixo_a))
     if complexidade:
         q = q.where(VirtualPatient.complexidade == complexidade)
+    if not is_staff(user):
+        # Aluno só vê os pacientes que tarefas atribuíram a ele.
+        q = q.where(VirtualPatient.id.in_(select(TaskAssignment.patient_id).where(TaskAssignment.student_id == user.id)))
     q = q.order_by(VirtualPatient.case_number)
     result = await db.execute(q)
     patients = result.scalars().all()
@@ -75,6 +79,8 @@ async def get_patient(
     result = await db.execute(select(VirtualPatient).where(VirtualPatient.id == patient_id))
     patient = result.scalar_one_or_none()
     if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    if not is_staff(user) and not await is_patient_assigned(db, user, patient_id):
         raise HTTPException(status_code=404, detail="Patient not found")
     if is_staff(user) or await _student_finished_case(db, user, patient_id):
         return VirtualPatientDetail.from_patient(patient)
