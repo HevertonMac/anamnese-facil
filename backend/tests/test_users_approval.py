@@ -214,3 +214,46 @@ async def test_lista_de_solicitacoes_rejeita_status_invalido(api_client):
     for bad in ("active", "disabled", "xyz"):
         r = await api_client.get("/api/v1/users/requests", params={"status": bad})
         assert r.status_code == 422
+
+
+# ── exclusão de conta ────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _sem_sessoes(mock_db_session):
+    resultado = MagicMock()
+    resultado.scalars.return_value.all.return_value = []
+    mock_db_session.execute = AsyncMock(return_value=resultado)
+    mock_db_session.delete = AsyncMock()
+
+@pytest.mark.parametrize("actor_role", list(APPROVES))
+@pytest.mark.parametrize("target_role", ROLES)
+async def test_excluir_respeita_hierarquia(api_client, mock_db_session, monkeypatch, actor_role, target_role):
+    _as(actor_role)
+    alvo = _u(role=target_role, requested_role=target_role)
+    _target_is(monkeypatch, alvo)
+    r = await api_client.delete(f"/api/v1/users/{alvo.id}")
+    if target_role in APPROVES[actor_role]:
+        assert r.status_code == 204, r.text
+        mock_db_session.delete.assert_any_await(alvo)
+    else:
+        assert r.status_code == 403
+
+
+async def test_exclui_conta_pendente_pelo_papel_solicitado(api_client, monkeypatch):
+    _as("teacher")
+    alvo = _u(status="pending", requested_role="student")
+    _target_is(monkeypatch, alvo)
+    assert (await api_client.delete(f"/api/v1/users/{alvo.id}")).status_code == 204
+
+
+async def test_nao_exclui_a_si_mesmo(api_client, monkeypatch):
+    actor = _as("admin")
+    _target_is(monkeypatch, actor)
+    assert (await api_client.delete(f"/api/v1/users/{actor.id}")).status_code == 403
+
+
+async def test_aluno_nao_exclui(api_client, monkeypatch):
+    _as("student")
+    alvo = _u(role="student", requested_role="student")
+    _target_is(monkeypatch, alvo)
+    assert (await api_client.delete(f"/api/v1/users/{alvo.id}")).status_code == 403
