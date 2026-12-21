@@ -54,7 +54,11 @@ export default function UsuariosPage() {
   const reopen = (u) => act(u.id, () => client.post(`/users/${u.id}/reopen`))
   const toggle = (u) => act(u.id, () =>
     client.patch(`/users/${u.id}`, { status: u.status === 'active' ? 'disabled' : 'active' }))
-  const changeRole = (u, role) => act(u.id, () => client.patch(`/users/${u.id}`, { role }))
+  const remove = (u) => {
+    if (!window.confirm(`Excluir definitivamente ${u.full_name} (${u.email})? As simulações dessa conta também serão apagadas. Esta ação não pode ser desfeita.`)) return
+    return act(u.id, () => client.delete(`/users/${u.id}`))
+  }
+  const changeRole =(u, role) => act(u.id, () => client.patch(`/users/${u.id}`, { role }))
 
   return (
     <Layout title="Usuários">
@@ -95,7 +99,8 @@ export default function UsuariosPage() {
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="btn btn-primary" disabled={busy === u.id} onClick={() => approve(u)}>Aprovar</button>{' '}
-                      <button className="btn btn-danger" disabled={busy === u.id} onClick={() => reject(u)}>Recusar</button>
+                      <button className="btn btn-danger" disabled={busy === u.id} onClick={() => reject(u)}>Recusar</button>{' '}
+                      <button className="btn btn-outline" disabled={busy === u.id} onClick={() => remove(u)}>Excluir</button>
                     </td>
                   </tr>
                 ))}
@@ -113,7 +118,8 @@ export default function UsuariosPage() {
                     <td>{ROLE_LABELS[u.requested_role] || u.requested_role}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="btn btn-primary" disabled={busy === u.id} onClick={() => approve(u)}>Aprovar</button>{' '}
-                      <button className="btn btn-outline" disabled={busy === u.id} onClick={() => reopen(u)}>Reabrir como pendente</button>
+                      <button className="btn btn-outline" disabled={busy === u.id} onClick={() => reopen(u)}>Reabrir como pendente</button>{' '}
+                      <button className="btn btn-danger" disabled={busy === u.id} onClick={() => remove(u)}>Excluir</button>
                     </td>
                   </tr>
                 ))}
@@ -135,10 +141,11 @@ export default function UsuariosPage() {
                       </select>
                     </td>
                     <td><span className={`badge ${STATUS_BADGE[u.status] || 'badge-gray'}`}>{STATUS_LABEL[u.status] || u.status}</span></td>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="btn btn-outline" disabled={busy === u.id} onClick={() => toggle(u)}>
                         {u.status === 'active' ? 'Desativar' : 'Reativar'}
-                      </button>
+                      </button>{' '}
+                      <button className="btn btn-danger" disabled={busy === u.id} onClick={() => remove(u)}>Excluir</button>
                     </td>
                   </tr>
                 ))}

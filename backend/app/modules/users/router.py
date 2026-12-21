@@ -11,11 +11,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import User
+from app.db.models import EvaluationReport, SimulationSession, User
 from app.modules.auth import roles
 from app.modules.auth.router import require_staff, user_out
 from app.modules.auth.schemas import UserOut
@@ -185,3 +185,28 @@ async def update_user(
     await db.commit()
     await db.refresh(target)
     return user_out(target)
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    user_id: uuid.UUID,
+    actor: User = Depends(require_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    """Exclui definitivamente a conta e as simulações dela (irreversível)."""
+    target = await _load_target(db, user_id, actor)
+    # Papel atual, ou o solicitado se a conta ainda não tem papel (pendente/recusada).
+    if not roles.can_manage(actor.role, target.role or target.requested_role):
+        raise _forbidden()
+
+    sessions = (
+        await db.execute(select(SimulationSession).where(SimulationSession.student_id == target.id))
+    ).scalars().all()
+    for s in sessions:
+        # O relatório não tem cascade no banco; mensagens caem junto com a sessão.
+        await db.execute(delete(EvaluationReport).where(EvaluationReport.session_id == s.id))
+        await db.delete(s)
+    # Contas que esta aprovou perdem apenas a referência ao aprovador.
+    await db.execute(update(User).where(User.approved_by == target.id).values(approved_by=None))
+    await db.delete(target)
+    await db.commit()
