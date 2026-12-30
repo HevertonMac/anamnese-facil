@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,7 @@ from app.db.models import ClassEnrollment, ClassTask, ClassTeacher, SchoolClass,
 from app.modules.auth import roles
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service
+from app.modules.notifications.service import notify_task_assigned
 from app.modules.tasks import service as task_service
 from app.modules.tasks.router import MyAssignmentOut, TaskOut, _task_outs, my_assignments
 from app.modules.classes.service import APPROVED, CLOSED, OPEN, PENDING, REJECTED
@@ -372,7 +373,9 @@ async def list_enrollments(
     ]
 
 
-async def _decide(enrollment_id: uuid.UUID, new_status: str, actor: User, db: AsyncSession) -> EnrollmentOut:
+async def _decide(
+    enrollment_id: uuid.UUID, new_status: str, actor: User, db: AsyncSession, background: BackgroundTasks
+) -> EnrollmentOut:
     enrollment = await db.get(ClassEnrollment, enrollment_id)
     if enrollment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula não encontrada")
@@ -381,10 +384,13 @@ async def _decide(enrollment_id: uuid.UUID, new_status: str, actor: User, db: As
     enrollment.status = new_status
     enrollment.decided_by = actor.id
     enrollment.decided_at = datetime.now(timezone.utc)
+    new_ids: list[uuid.UUID] = []
     if new_status == APPROVED:
         # Quem entra depois recebe as tarefas aleatórias que já estavam abertas na turma.
-        await task_service.assign_new_student(db, enrollment.student_id, enrollment.class_id)
+        await task_service.assign_new_student(db, enrollment.student_id, enrollment.class_id, new_ids)
     await db.commit()
+    if new_ids:  # aprovado depois da criação da tarefa: também é avisado
+        background.add_task(notify_task_assigned, new_ids)
     student = await db.get(User, enrollment.student_id)
     return EnrollmentOut(
         id=str(enrollment.id), student_id=str(enrollment.student_id),
@@ -395,13 +401,15 @@ async def _decide(enrollment_id: uuid.UUID, new_status: str, actor: User, db: As
 
 @router.post("/enrollments/{enrollment_id}/approve", response_model=EnrollmentOut)
 async def approve_enrollment(
-    enrollment_id: uuid.UUID, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)
+    enrollment_id: uuid.UUID, background: BackgroundTasks,
+    actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db),
 ):
-    return await _decide(enrollment_id, APPROVED, actor, db)
+    return await _decide(enrollment_id, APPROVED, actor, db, background)
 
 
 @router.post("/enrollments/{enrollment_id}/reject", response_model=EnrollmentOut)
 async def reject_enrollment(
-    enrollment_id: uuid.UUID, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)
+    enrollment_id: uuid.UUID, background: BackgroundTasks,
+    actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db),
 ):
-    return await _decide(enrollment_id, REJECTED, actor, db)
+    return await _decide(enrollment_id, REJECTED, actor, db, background)

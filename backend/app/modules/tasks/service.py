@@ -50,9 +50,11 @@ async def _pool_counts(db: AsyncSession, task_id: uuid.UUID) -> dict[uuid.UUID, 
     return {pid: n for pid, n in rows}
 
 
-async def assign_new_student(db: AsyncSession, student_id: uuid.UUID, class_id: uuid.UUID) -> int:
+async def assign_new_student(
+    db: AsyncSession, student_id: uuid.UUID, class_id: uuid.UUID, created_ids: Optional[list[uuid.UUID]] = None
+) -> int:
     """Aluno aprovado na turma recebe as tarefas aleatórias abertas que já existiam.
-    Não faz commit; devolve quantas atribuições criou."""
+    Não faz commit; devolve quantas atribuições criou (e, se `created_ids` vier, acrescenta os ids a ela)."""
     tasks = (
         await db.execute(
             select(ClassTask).where(
@@ -78,7 +80,10 @@ async def assign_new_student(db: AsyncSession, student_id: uuid.UUID, class_id: 
             continue
         counts = await _pool_counts(db, task.id)
         patient_id = draw_patients([student_id], pool, counts)[student_id]
-        db.add(TaskAssignment(id=uuid.uuid4(), task_id=task.id, student_id=student_id, patient_id=patient_id))
+        new_id = uuid.uuid4()
+        db.add(TaskAssignment(id=new_id, task_id=task.id, student_id=student_id, patient_id=patient_id))
+        if created_ids is not None:
+            created_ids.append(new_id)
         created += 1
     return created
 
