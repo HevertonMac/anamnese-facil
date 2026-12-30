@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
+import { pickDraft, changedSince } from '../anamneseDraft'
 import { fmtDue } from '../components/StudentTasks'
 
 const detail = (err, fallback) => {
@@ -75,11 +76,9 @@ function Writer({ assignmentId }) {
       // Cópia local mais nova que a do servidor (ex.: a sessão expirou ou a rede caiu antes do salvamento)
       let initial = d.draft
       try {
-        const local = JSON.parse(localStorage.getItem(localKey) || 'null')
-        if (local && (!d.draft_saved_at || local.ts > new Date(d.draft_saved_at).getTime())) {
-          initial = { ...d.draft, ...local.fields }
-          dirty.current = true
-        }
+        const picked = pickDraft(d.draft, d.draft_saved_at, JSON.parse(localStorage.getItem(localKey) || 'null'))
+        initial = picked.fields
+        if (picked.fromLocal) dirty.current = true
       } catch { /* cópia local inválida: ignora */ }
       setData(d)
       setFields(initial)
@@ -117,8 +116,7 @@ function Writer({ assignmentId }) {
   }, [fields, data?.can_edit, assignmentId, localKey])
 
   const changedSinceSubmit = useMemo(() => {
-    if (!data?.submitted_content || !fields) return false
-    return Object.keys(fields).some(k => (fields[k] || '') !== (data.submitted_content[k] || ''))
+    return changedSince(data?.submitted_content, fields)
   }, [data, fields])
 
   async function submit() {

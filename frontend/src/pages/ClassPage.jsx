@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
@@ -12,6 +12,7 @@ const ENROLL_LABEL = { pending: 'Pendente', approved: 'Aprovado', rejected: 'Rec
 // Ambiente virtual da turma: o aluno vê a turma e as próprias tarefas; o docente, alunos, matrículas e tarefas.
 export default function ClassPage() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const { user } = useAuth()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -88,7 +89,7 @@ export default function ClassPage() {
                 ))}
               </div>
               <h2 className="turma-form-title">Tarefas e submissões</h2>
-              <ClassTasks classId={id} />
+              <ClassTasks classId={id} focusTask={params.get('tarefa')} />
             </>
           )}
         </>

@@ -12,25 +12,25 @@ const PENDING_CARDS = [
   {
     key: 'enrollments', title: 'Matrículas aguardando aprovação', empty: 'Nenhuma matrícula pendente.',
     action: 'Revisar',
-    link: (i) => `/turmas?turma=${i.class_id}&painel=alunos`,
+    link: (i) => `/turmas/${i.class_id}`,
     detail: (i) => i.class_title,
   },
   {
     key: 'not_started', title: 'Prazo em até 3 dias e não iniciaram', empty: 'Ninguém com prazo próximo sem começar.',
     action: 'Ver tarefa',
-    link: (i) => `/turmas?turma=${i.class_id}&painel=tarefas&tarefa=${i.task_id}`,
+    link: (i) => `/turmas/${i.class_id}?tarefa=${i.task_id}`,
     detail: (i) => `${i.task_title} · prazo ${fmtDue(i.due_at)}`,
   },
   {
     key: 'unassigned', title: 'Alunos sem paciente em tarefa aberta', empty: 'Todos os alunos têm paciente.',
     action: 'Atribuir',
-    link: (i) => `/turmas?turma=${i.class_id}&painel=tarefas&tarefa=${i.task_id}`,
+    link: (i) => `/turmas/${i.class_id}?tarefa=${i.task_id}`,
     detail: (i) => `${i.task_title} · ${i.class_title}`,
   },
 ]
 
 const fmtDate = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-const taskLink = (t) => `/turmas?turma=${t.class_id}&painel=tarefas&tarefa=${t.id}`
+const taskLink = (t) => `/turmas/${t.class_id}?tarefa=${t.id}`
 
 function Section({ title, children, aside }) {
   return (
