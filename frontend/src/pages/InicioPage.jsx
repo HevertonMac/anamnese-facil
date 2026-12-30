@@ -154,12 +154,12 @@ export default function InicioPage() {
                     <Link to={taskLink(t)}><strong>{t.title}</strong></Link>{' '}
                     {t.overdue && <span className="badge badge-red">Prazo vencido</span>}
                     <div className="task-meta">
-                      {t.class_title} · {t.due_at ? `prazo ${fmtDue(t.due_at)}` : 'sem prazo'} · {t.done_count}/{t.total} concluídas
+                      {t.class_title} · {t.due_at ? `prazo ${fmtDue(t.due_at)}` : 'sem prazo'} · {t.done_count}/{t.total} submetidas
                     </div>
                   </div>
                 </div>
                 <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={t.total} aria-valuenow={t.done_count}
-                  aria-label={`${t.done_count} de ${t.total} concluídas`}>
+                  aria-label={`${t.done_count} de ${t.total} anamneses submetidas`}>
                   <span style={{ width: t.total ? `${(t.done_count / t.total) * 100}%` : 0 }} />
                 </div>
               </div>

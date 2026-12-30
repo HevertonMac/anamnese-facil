@@ -177,7 +177,11 @@ function ChatSession({ sessionId }) {
       <div className="chat-header">
         <span className={`badge ${session?.status === 'active' ? 'badge-green' : 'badge-gray'}`}>{session?.status === 'active' ? 'Em andamento' : 'Encerrada'}</span>
         {readOnly && <span className="badge badge-blue">Somente leitura</span>}
-        {!active && session && !readOnly && (
+        {/* Aluno só vê o caso completo depois de submeter a anamnese; antes, redige sem gabarito. */}
+        {session?.assignment_id && !readOnly && (
+          <Link className="btn btn-primary" to={`/tarefas/${session.assignment_id}`}>Redigir anamnese</Link>
+        )}
+        {!active && session && !readOnly && !session.assignment_id && (
           <Link className="btn btn-outline" to={`/pacientes/${session.patient_id}`}>Ver gabarito do caso</Link>
         )}
         {active && session.acompanhante_label && (

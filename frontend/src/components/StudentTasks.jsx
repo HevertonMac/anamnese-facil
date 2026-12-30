@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import client from '../api/client'
 
-const STATE_BADGE = { pending: 'badge-gray', in_progress: 'badge-amber', done: 'badge-green' }
-const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', done: 'Concluída' }
+// "Concluída" = anamnese submetida.
+export const STATE_BADGE = { pending: 'badge-gray', in_progress: 'badge-amber', to_submit: 'badge-amber', done: 'badge-green' }
+export const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', to_submit: 'Falta submeter', done: 'Concluída' }
 
 export const fmtDue = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -76,11 +77,16 @@ export default function StudentTasks({ preloaded = null, onChange = null, hideIn
           </div>
           <div className="flex-row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
             <span className="text-muted" style={{ fontSize: 12.5 }}>
-              {t.due_at ? `Prazo: ${fmtDue(t.due_at)}` : 'Sem prazo'}
+              {t.due_at ? `Prazo: ${fmtDue(t.due_at)}` : 'Sem prazo'}{t.submitted_at && ` · submetida em ${fmtDue(t.submitted_at)}`}
             </span>
             <div className="flex-row">
               {t.last_session_id && (
                 <button className="btn btn-outline" onClick={() => navigate(`/chat/${t.last_session_id}`)}>Ver última conversa</button>
+              )}
+              {(t.has_interview || t.submitted_at) && (
+                <button className={`btn ${t.state === 'done' ? 'btn-outline' : 'btn-primary'}`} onClick={() => navigate(`/tarefas/${t.id}`)}>
+                  {t.submitted_at ? (t.can_write ? 'Ver/editar anamnese' : 'Ver anamnese') : 'Redigir anamnese'}
+                </button>
               )}
               <button className="btn btn-primary" disabled={!t.can_start || busy === t.id} onClick={() => start(t)}>
                 {!t.can_start ? 'Tarefa encerrada' : busy === t.id ? 'Iniciando…' : t.last_session_id ? 'Nova conversa' : 'Iniciar conversa'}

@@ -40,6 +40,7 @@ class SessionOut(BaseModel):
     temperature: Optional[float] = None
     acompanhante_label: Optional[str] = None
     acompanhante_presente: Optional[bool] = None
+    assignment_id: Optional[uuid.UUID] = None  # tarefa que originou a conversa
 
     model_config = {"from_attributes": True}
 

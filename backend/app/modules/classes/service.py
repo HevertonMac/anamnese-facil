@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ClassEnrollment, ClassTask, ClassTeacher, SimulationSession, TaskAssignment, User
+from app.db.models import AnamneseSubmission, ClassEnrollment, ClassTask, ClassTeacher, SimulationSession, TaskAssignment, User
 
 PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
 OPEN, CLOSED = "open", "closed"
@@ -35,12 +35,16 @@ async def can_manage_class(db: AsyncSession, user: User, class_id: uuid.UUID) ->
 
 
 async def class_has_history(db: AsyncSession, class_id: uuid.UUID) -> bool:
-    """A turma já tem trabalho de aluno (conversas ligadas às suas tarefas)? Então não pode ser apagada."""
-    row = await db.execute(
-        select(SimulationSession.id)
-        .join(TaskAssignment, TaskAssignment.id == SimulationSession.assignment_id)
-        .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
-        .where(ClassTask.class_id == class_id)
-        .limit(1)
-    )
-    return row.first() is not None
+    """A turma já tem trabalho de aluno (conversas ou anamneses, inclusive rascunhos) ligado às suas tarefas?
+    Então não pode ser apagada: o histórico seria perdido."""
+    for model, key in ((SimulationSession, SimulationSession.assignment_id), (AnamneseSubmission, AnamneseSubmission.assignment_id)):
+        row = await db.execute(
+            select(model.id)
+            .join(TaskAssignment, TaskAssignment.id == key)
+            .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
+            .where(ClassTask.class_id == class_id)
+            .limit(1)
+        )
+        if row.first() is not None:
+            return True
+    return False

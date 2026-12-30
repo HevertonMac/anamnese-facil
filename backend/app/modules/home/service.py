@@ -20,6 +20,7 @@ from app.modules.home.schemas import (
     HomeOut, Pending, PendingGroup, PendingItem, RecentConversation, SystemStats, TaskProgress,
 )
 from app.modules.tasks.router import _session_stats
+from app.modules.tasks.service import submitted_assignment_ids
 from app.modules.tasks.service import OPEN, is_overdue, progress_state
 
 DEADLINE_DAYS = 3   # "vence em breve"
@@ -96,6 +97,7 @@ async def build_home(db: AsyncSession, user: User) -> HomeOut:
             .order_by(User.full_name)
         )).all()
         stats = await _session_stats(db, [a[0] for a in assignments])
+        submitted = await submitted_assignment_ids(db, [a[0] for a in assignments])
         approved = (await db.execute(
             select(ClassEnrollment.class_id, User.id, User.full_name)
             .join(User, User.id == ClassEnrollment.student_id)
@@ -115,7 +117,7 @@ async def build_home(db: AsyncSession, user: User) -> HomeOut:
         soon = now + timedelta(days=DEADLINE_DAYS)
         for t in tasks:
             rows = by_task.get(t.id, [])
-            states = [progress_state(*stats.get(aid, (0, 0))) for aid, _, _ in rows]
+            states = [progress_state(*stats.get(aid, (0, 0)), aid in submitted) for aid, _, _ in rows]
             progress.append(TaskProgress(
                 id=str(t.id), title=t.title, class_id=str(t.class_id), class_title=titles[t.class_id],
                 due_at=t.due_at, overdue=is_overdue(t), done_count=states.count("done"), total=len(rows),
@@ -164,7 +166,7 @@ async def build_home(db: AsyncSession, user: User) -> HomeOut:
             RecentConversation(
                 session_id=str(sid), student_name=student, patient_name=patient, case_number=case_number,
                 task_title=task_title, class_title=titles[cid], started_at=started, questions=questions.get(sid, 0),
-                state=progress_state(1, 1 if st == "ended" else 0),
+                state="done" if st == "ended" else "in_progress",  # situação da CONVERSA (não da submissão)
             )
             for sid, st, started, student, patient, case_number, task_title, cid in sessions
         ]
