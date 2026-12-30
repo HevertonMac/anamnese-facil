@@ -12,6 +12,7 @@ from app.modules.chat.router import router as chat_router
 from app.modules.users.router import router as users_router
 from app.modules.classes.router import router as classes_router
 from app.modules.tasks.router import router as tasks_router
+from app.modules.home.router import router as home_router
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ app.include_router(chat_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(classes_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
+app.include_router(home_router, prefix="/api/v1")
 
 
 @app.on_event("startup")

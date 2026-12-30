@@ -11,13 +11,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import ConversationMessage, SimulationSession, User, VirtualPatient
+from app.db.models import ClassTask, ConversationMessage, SimulationSession, TaskAssignment, User, VirtualPatient
 from app.modules.chat import config
 from app.modules.chat.llm.base import LLMError, LLMNotConfigured
 from app.modules.chat.llm.factory import get_provider
 from app.modules.chat.prompt import acompanhante_label, build_system_prompt, presence_block
 
-from app.modules.classes.service import has_approved_enrollment
+from app.modules.classes.service import can_manage_class, has_approved_enrollment
 from app.modules.tasks.service import assignment_for_chat
 
 log = logging.getLogger(__name__)
@@ -87,7 +87,22 @@ async def set_acompanhante(db: AsyncSession, session: SimulationSession, present
     return session
 
 
-async def get_session(db: AsyncSession, session_id: uuid.UUID, user: User, *, with_messages: bool = False) -> SimulationSession:
+async def _task_class_id(db: AsyncSession, session: SimulationSession) -> uuid.UUID | None:
+    """Turma da tarefa que originou a sessão (None se a sessão não veio de uma tarefa)."""
+    if session.assignment_id is None:
+        return None
+    return (await db.execute(
+        select(ClassTask.class_id)
+        .join(TaskAssignment, TaskAssignment.task_id == ClassTask.id)
+        .where(TaskAssignment.id == session.assignment_id)
+    )).scalar_one_or_none()
+
+
+async def get_session(
+    db: AsyncSession, session_id: uuid.UUID, user: User, *, with_messages: bool = False, read_only: bool = False
+) -> SimulationSession:
+    """Dono ou admin. Com `read_only`, também quem gere a turma da tarefa da sessão (professor,
+    coordenador): só para ler. Enviar mensagem, encerrar e acompanhante não passam `read_only`."""
     stmt = select(SimulationSession).where(SimulationSession.id == session_id)
     if with_messages:
         stmt = stmt.options(selectinload(SimulationSession.messages))
@@ -95,7 +110,9 @@ async def get_session(db: AsyncSession, session_id: uuid.UUID, user: User, *, wi
     if session is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Sessão não encontrada")
     if session.student_id != user.id and user.role != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sessão pertence a outro usuário")
+        class_id = await _task_class_id(db, session) if read_only and user.role in ("coordinator", "teacher") else None
+        if class_id is None or not await can_manage_class(db, user, class_id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Sessão pertence a outro usuário")
     return session
 
 
