@@ -102,6 +102,8 @@ def _cenario(mock_db_session, monkeypatch):
     monkeypatch.setattr(home, "_session_stats", AsyncMock(return_value={
         ass["b1"]: (2, 0), ass["c1"]: (1, 1),
     }))
+    # "concluída" = anamnese submetida: só Caio submeteu em T1
+    monkeypatch.setattr(home, "submitted_assignment_ids", AsyncMock(return_value={ass["c1"]}))
     return t1, t3
 
 

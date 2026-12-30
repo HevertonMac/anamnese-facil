@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import useLocalDraft from '../hooks/useLocalDraft'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
@@ -109,7 +110,7 @@ function ChatSession({ sessionId }) {
   const [session, setSession] = useState(null)
   const [patient, setPatient] = useState(null)
   const [messages, setMessages] = useState([])
-  const [input, setInput] = useState('')
+  const [input, setInput, clearInput] = useLocalDraft(`chat:${sessionId}`)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const bottomRef = useRef(null)
@@ -142,7 +143,7 @@ function ChatSession({ sessionId }) {
     try {
       const r = await client.post(`/chat/sessions/${sessionId}/messages`, { content })
       setMessages(ms => [...ms, r.data.user_message, r.data.patient_message])
-      setInput('')
+      clearInput()
     } catch (err) {
       setError(errorMessage(err, 'Falha ao enviar a mensagem. Tente novamente.'))
     } finally {
@@ -176,7 +177,11 @@ function ChatSession({ sessionId }) {
       <div className="chat-header">
         <span className={`badge ${session?.status === 'active' ? 'badge-green' : 'badge-gray'}`}>{session?.status === 'active' ? 'Em andamento' : 'Encerrada'}</span>
         {readOnly && <span className="badge badge-blue">Somente leitura</span>}
-        {!active && session && !readOnly && (
+        {/* Aluno só vê o caso completo depois de submeter a anamnese; antes, redige sem gabarito. */}
+        {session?.assignment_id && !readOnly && (
+          <Link className="btn btn-primary" to={`/tarefas/${session.assignment_id}`}>Redigir anamnese</Link>
+        )}
+        {!active && session && !readOnly && !session.assignment_id && (
           <Link className="btn btn-outline" to={`/pacientes/${session.patient_id}`}>Ver gabarito do caso</Link>
         )}
         {active && session.acompanhante_label && (

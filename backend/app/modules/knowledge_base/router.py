@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.db.models import (
-    ComplexidadeEnum, ConversationMessage, EixoA, EvaluationReport, KnowledgeChunk,
+    AnamneseSubmission, ComplexidadeEnum, ConversationMessage, EixoA, EvaluationReport, KnowledgeChunk,
     SimulationSession, TaskAssignment, User, VirtualPatient,
 )
 from app.modules.auth.router import get_current_user, is_staff, require_admin, require_staff
@@ -28,13 +28,15 @@ STUDENT_CASE_FIELDS = ("identificacao", "contexto_aluno", "queixa_principal_text
 
 
 async def _student_finished_case(db: AsyncSession, user: User, patient_id: uuid.UUID) -> bool:
-    """O aluno só vê o gabarito dos casos cuja sessão de chat ele já encerrou."""
+    """O aluno só vê o gabarito do caso depois de SUBMETER a anamnese dele (encerrar a conversa não basta:
+    senão daria para consultar o gabarito antes de redigir)."""
     row = await db.execute(
-        select(SimulationSession.id)
+        select(AnamneseSubmission.id)
+        .join(TaskAssignment, TaskAssignment.id == AnamneseSubmission.assignment_id)
         .where(
-            SimulationSession.student_id == user.id,
-            SimulationSession.patient_id == patient_id,
-            SimulationSession.status == "ended",
+            TaskAssignment.student_id == user.id,
+            TaskAssignment.patient_id == patient_id,
+            AnamneseSubmission.submitted_at.is_not(None),
         )
         .limit(1)
     )

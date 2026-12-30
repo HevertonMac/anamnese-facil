@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import ClassTasks from '../components/ClassTasks'
@@ -21,6 +21,9 @@ export default function TurmasPage() {
   const [chooseClass, setChooseClass] = useState(params.get('nova_tarefa') === '1') // vindo do Início
   const [focus, setFocus] = useState({ task: params.get('tarefa'), create: false })
   const applied = useRef(false)
+  const [editing, setEditing] = useState(null) // { id, name, period, teacher_ids }
+  const [deleting, setDeleting] = useState(null) // turma em confirmação de exclusão
+  const [confirmText, setConfirmText] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -88,6 +91,44 @@ export default function TurmasPage() {
     setFocus({ task: null, create: true })
     setPanel('tarefas')
     setOpen(c.id)
+  }
+
+  function startEdit(c) {
+    setDeleting(null)
+    setEditing({ id: c.id, name: c.name, period: c.period || '', teacher_ids: c.teachers.map(t => t.id) })
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault()
+    const { id, ...body } = editing
+    await act(id, async () => {
+      await client.patch(`/classes/${id}`, body)
+      setEditing(null)
+    })
+  }
+
+  function startDelete(c) {
+    setEditing(null)
+    setConfirmText('')
+    setDeleting(c)
+  }
+
+  async function confirmDelete() {
+    const c = deleting
+    setBusy(c.id)
+    try {
+      await client.delete(`/classes/${c.id}`)
+      setDeleting(null)
+      if (open === c.id) setOpen(null)
+      await load()
+      setError('')
+    } catch (err) {
+      // 409: já há histórico; a mensagem do servidor orienta a fechar a turma
+      setError(err.response?.data?.detail || 'Não foi possível excluir a turma.')
+      setDeleting(null)
+    } finally {
+      setBusy(null)
+    }
   }
 
   const toggleStatus = (c) => act(c.id, () =>
@@ -166,6 +207,67 @@ export default function TurmasPage() {
         </form>
       </div>
 
+      {editing && (
+        <div className="card mb-16">
+          <form onSubmit={saveEdit} className="turma-form">
+            <h2 className="turma-form-title">Editar turma</h2>
+            <div className="turma-grid">
+              <div className="form-group">
+                <label className="form-label" htmlFor="edit-periodo">Período</label>
+                <input id="edit-periodo" className="form-control" value={editing.period} required maxLength={30}
+                  onChange={e => setEditing({ ...editing, period: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="edit-nome">Disciplina</label>
+                <input id="edit-nome" className="form-control" value={editing.name} required maxLength={160}
+                  onChange={e => setEditing({ ...editing, name: e.target.value })} />
+              </div>
+            </div>
+            <div className="form-group">
+              <span className="form-label">Professores responsáveis</span>
+              <div className="chip-list" role="group" aria-label="Professores responsáveis">
+                {teachers.map(t => {
+                  const on = editing.teacher_ids.includes(t.id)
+                  return (
+                    <button type="button" key={t.id} className={`chip${on ? ' chip-on' : ''}`} aria-pressed={on}
+                      onClick={() => setEditing({
+                        ...editing,
+                        teacher_ids: on ? editing.teacher_ids.filter(id => id !== t.id) : [...editing.teacher_ids, t.id],
+                      })}>
+                      {on ? '✓ ' : ''}{t.full_name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="turma-form-footer">
+              <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>Cancelar</button>
+              <button className="btn btn-primary" disabled={busy === editing.id || !editing.period.trim() || !editing.name.trim()}>
+                {busy === editing.id ? 'Salvando...' : 'Salvar alterações'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {deleting && (
+        <div className="card mb-16" role="alertdialog" aria-label="Confirmar exclusão da turma">
+          <h2 className="turma-form-title">Excluir "{deleting.title}"?</h2>
+          <p className="text-muted">
+            A turma, suas tarefas e matrículas serão apagadas e isso não pode ser desfeito. Se já houver conversas
+            ou submissões de alunos, a exclusão é recusada para preservar o histórico; nesse caso, use "Fechar".
+            Digite o nome da disciplina para confirmar.
+          </p>
+          <input className="form-control" aria-label="Nome da disciplina" placeholder={deleting.name}
+            value={confirmText} onChange={e => setConfirmText(e.target.value)} />
+          <div className="turma-form-footer" style={{ marginTop: 12 }}>
+            <button className="btn btn-outline" onClick={() => setDeleting(null)}>Cancelar</button>
+            <button className="btn btn-danger" disabled={busy === deleting.id || confirmText.trim() !== deleting.name}
+              onClick={confirmDelete}>Excluir turma</button>
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <div className="table-wrap">
           <table>
@@ -175,7 +277,7 @@ export default function TurmasPage() {
               {classes.map(c => (
                 <Fragment key={c.id}>
                   <tr>
-                    <td>{c.title}</td>
+                    <td><Link to={`/turmas/${c.id}`}>{c.title}</Link></td>
                     <td>{c.teachers.map(t => t.full_name).join(', ') || '—'}</td>
                     <td>{c.approved_count} aprovados{c.pending_count > 0 && ` · ${c.pending_count} pendentes`}</td>
                     <td><span className={`badge ${c.status === 'open' ? 'badge-green' : 'badge-gray'}`}>{c.status === 'open' ? 'Aberta' : 'Fechada'}</span></td>
@@ -184,7 +286,9 @@ export default function TurmasPage() {
                       <button className="btn btn-outline" onClick={() => openPanel(c, 'tarefas')}>{open === c.id && panel === 'tarefas' ? 'Ocultar tarefas' : 'Tarefas'}</button>{' '}
                       <button className="btn btn-outline" disabled={busy === c.id} onClick={() => toggleStatus(c)}>
                         {c.status === 'open' ? 'Fechar' : 'Reabrir'}
-                      </button>
+                      </button>{' '}
+                      <button className="btn btn-outline" onClick={() => startEdit(c)}>Editar</button>{' '}
+                      <button className="btn btn-danger" onClick={() => startDelete(c)}>Excluir</button>
                     </td>
                   </tr>
                   {open === c.id && (

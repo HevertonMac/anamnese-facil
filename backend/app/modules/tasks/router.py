@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
 from app.db.models import (
-    ClassTask, ClassTaskPatient, SchoolClass, SimulationSession, TaskAssignment, User, VirtualPatient,
+    AnamneseSubmission, ClassTask, ClassTaskPatient, SchoolClass, SimulationSession, TaskAssignment, User, VirtualPatient,
 )
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service as class_service
@@ -63,7 +63,8 @@ class AssignmentOut(BaseModel):
     student_name: str
     patient: PatientBrief
     sessions: int = 0
-    state: str = "pending"  # pending | in_progress | done
+    state: str = "pending"  # pending | in_progress | to_submit | done (done = anamnese submetida)
+    submitted_at: Optional[datetime] = None
 
 
 class TaskOut(BaseModel):
@@ -92,6 +93,9 @@ class MyAssignmentOut(BaseModel):
     can_start: bool
     patient: PatientBrief
     last_session_id: Optional[str] = None
+    submitted_at: Optional[datetime] = None
+    can_write: bool = False  # pode editar/enviar a anamnese (tarefa aberta e dentro do prazo)
+    has_interview: bool = False
 
 
 def _brief(p: VirtualPatient) -> PatientBrief:
@@ -136,6 +140,18 @@ async def _session_stats(db: AsyncSession, assignment_ids: list[uuid.UUID]) -> d
     return stats
 
 
+async def _submitted_at(db: AsyncSession, assignment_ids: list[uuid.UUID]) -> dict[uuid.UUID, datetime]:
+    """assignment_id -> data/hora da submissão (só anamneses submetidas; rascunho não aparece)."""
+    if not assignment_ids:
+        return {}
+    rows = await db.execute(
+        select(AnamneseSubmission.assignment_id, AnamneseSubmission.submitted_at).where(
+            AnamneseSubmission.assignment_id.in_(assignment_ids), AnamneseSubmission.submitted_at.is_not(None)
+        )
+    )
+    return {aid: at for aid, at in rows.all()}
+
+
 async def _task_outs(db: AsyncSession, tasks: list[ClassTask]) -> list[TaskOut]:
     if not tasks:
         return []
@@ -158,6 +174,7 @@ async def _task_outs(db: AsyncSession, tasks: list[ClassTask]) -> list[TaskOut]:
         )
     ).all()
     stats = await _session_stats(db, [a.id for a, _, _ in assign_rows])
+    submitted = await _submitted_at(db, [a.id for a, _, _ in assign_rows])
     out = []
     for t in tasks:
         items = []
@@ -167,7 +184,8 @@ async def _task_outs(db: AsyncSession, tasks: list[ClassTask]) -> list[TaskOut]:
             total, ended = stats.get(a.id, (0, 0))
             items.append(AssignmentOut(
                 id=str(a.id), student_id=str(a.student_id), student_name=student_name, patient=_brief(patient),
-                sessions=total, state=service.progress_state(total, ended),
+                sessions=total, state=service.progress_state(total, ended, a.id in submitted),
+                submitted_at=submitted.get(a.id),
             ))
         out.append(TaskOut(
             id=str(t.id), class_id=str(t.class_id), title=t.title, instructions=t.instructions, due_at=t.due_at,
@@ -265,10 +283,22 @@ async def update_task(
 
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_task(task_id: uuid.UUID, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)):
-    """Remove a tarefa e as atribuições. As simulações já feitas ficam (perdem só o vínculo)."""
+    """Remove a tarefa e as atribuições. As simulações já feitas ficam (perdem só o vínculo); com anamneses
+    submetidas ou em rascunho a exclusão é recusada."""
     task = await _task_or_404(db, task_id)
     if not await class_service.can_manage_class(db, actor, task.class_id):
         raise _forbidden()
+    submissions = await db.execute(
+        select(AnamneseSubmission.id)
+        .join(TaskAssignment, TaskAssignment.id == AnamneseSubmission.assignment_id)
+        .where(TaskAssignment.task_id == task.id)
+        .limit(1)
+    )
+    if submissions.first() is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Esta tarefa já tem anamneses dos alunos e não pode ser excluída. Encerre a tarefa para manter o histórico.",
+        )
     await db.execute(delete(TaskAssignment).where(TaskAssignment.task_id == task.id))
     await db.execute(delete(ClassTaskPatient).where(ClassTaskPatient.task_id == task.id))
     await db.delete(task)
@@ -307,18 +337,25 @@ async def set_assignment(
 @router.get("/tasks/mine", response_model=list[MyAssignmentOut])
 async def my_tasks(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Tarefas do aluno com o paciente atribuído e se ainda dá para iniciar uma conversa."""
-    rows = (
-        await db.execute(
-            select(TaskAssignment, ClassTask, SchoolClass, VirtualPatient)
-            .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
-            .join(SchoolClass, SchoolClass.id == ClassTask.class_id)
-            .join(VirtualPatient, VirtualPatient.id == TaskAssignment.patient_id)
-            .where(TaskAssignment.student_id == user.id)
-            .order_by(ClassTask.created_at.desc())
-        )
-    ).all()
+    return await my_assignments(db, user)
+
+
+async def my_assignments(db: AsyncSession, user: User, class_id: Optional[uuid.UUID] = None) -> list[MyAssignmentOut]:
+    """Atribuições do aluno (todas, ou só as de uma turma), com o paciente e se ainda dá para conversar."""
+    stmt = (
+        select(TaskAssignment, ClassTask, SchoolClass, VirtualPatient)
+        .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
+        .join(SchoolClass, SchoolClass.id == ClassTask.class_id)
+        .join(VirtualPatient, VirtualPatient.id == TaskAssignment.patient_id)
+        .where(TaskAssignment.student_id == user.id)
+        .order_by(ClassTask.created_at.desc())
+    )
+    if class_id is not None:
+        stmt = stmt.where(ClassTask.class_id == class_id)
+    rows = (await db.execute(stmt)).all()
     ids = [a.id for a, _, _, _ in rows]
     stats = await _session_stats(db, ids)
+    submitted = await _submitted_at(db, ids)
     last: dict[uuid.UUID, uuid.UUID] = {}
     if ids:
         for sid, aid in (await db.execute(
@@ -331,11 +368,13 @@ async def my_tasks(user: User = Depends(get_current_user), db: AsyncSession = De
     for a, task, school_class, patient in rows:
         total, ended = stats.get(a.id, (0, 0))
         overdue = service.is_overdue(task)
-        state = service.progress_state(total, ended)
+        state = service.progress_state(total, ended, a.id in submitted)
         out.append(MyAssignmentOut(
             id=str(a.id), task_id=str(task.id), task_title=task.title, instructions=task.instructions,
             due_at=task.due_at, class_title=f"{school_class.period} - {school_class.name}" if school_class.period else school_class.name,
             state=state, overdue=overdue and state != "done", can_start=task.status == OPEN and not overdue,
             patient=_brief(patient), last_session_id=str(last[a.id]) if a.id in last else None,
+            submitted_at=submitted.get(a.id), can_write=task.status == OPEN and not overdue,
+            has_interview=total > 0,
         ))
     return out

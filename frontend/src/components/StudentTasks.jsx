@@ -2,15 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import client from '../api/client'
 
-const STATE_BADGE = { pending: 'badge-gray', in_progress: 'badge-amber', done: 'badge-green' }
-const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', done: 'Concluída' }
+// "Concluída" = anamnese submetida.
+export const STATE_BADGE = { pending: 'badge-gray', in_progress: 'badge-amber', to_submit: 'badge-amber', done: 'badge-green' }
+export const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', to_submit: 'Falta submeter', done: 'Concluída' }
 
 export const fmtDue = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 // Aluno só conversa com os pacientes que as tarefas atribuíram a ele.
-export default function StudentTasks() {
+// `preloaded`/`onChange`: a página da turma já trouxe as tarefas e recarrega por conta própria.
+export default function StudentTasks({ preloaded = null, onChange = null, hideIntro = false }) {
   const navigate = useNavigate()
-  const [tasks, setTasks] = useState(null)
+  const [loaded, setTasks] = useState(null)
+  const tasks = preloaded ?? loaded
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
 
@@ -24,7 +27,7 @@ export default function StudentTasks() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { if (!preloaded) load() }, [load, preloaded])
 
   async function start(t) {
     setBusy(t.id)
@@ -36,7 +39,7 @@ export default function StudentTasks() {
       const d = err.response?.data?.detail
       setError(typeof d === 'string' ? d : 'Não foi possível iniciar a conversa.')
       setBusy(null)
-      load()
+      if (onChange) onChange(); else load()
     }
   }
 
@@ -44,10 +47,10 @@ export default function StudentTasks() {
 
   return (
     <div style={{ maxWidth: 760 }}>
-      <p style={{ marginTop: 0 }}>
+      {!hideIntro && <p style={{ marginTop: 0 }}>
         Você conversa com os pacientes virtuais que seus professores atribuíram em cada tarefa.
         O paciente só responde ao que for perguntado.
-      </p>
+      </p>}
       {error && <div className="alert alert-error">{error}</div>}
       {tasks.length === 0 && !error && (
         <div className="card">Você ainda não tem tarefas. Quando um professor atribuir um paciente, ele aparece aqui.</div>
@@ -74,11 +77,16 @@ export default function StudentTasks() {
           </div>
           <div className="flex-row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
             <span className="text-muted" style={{ fontSize: 12.5 }}>
-              {t.due_at ? `Prazo: ${fmtDue(t.due_at)}` : 'Sem prazo'}
+              {t.due_at ? `Prazo: ${fmtDue(t.due_at)}` : 'Sem prazo'}{t.submitted_at && ` · submetida em ${fmtDue(t.submitted_at)}`}
             </span>
             <div className="flex-row">
               {t.last_session_id && (
                 <button className="btn btn-outline" onClick={() => navigate(`/chat/${t.last_session_id}`)}>Ver última conversa</button>
+              )}
+              {(t.has_interview || t.submitted_at) && (
+                <button className={`btn ${t.state === 'done' ? 'btn-outline' : 'btn-primary'}`} onClick={() => navigate(`/tarefas/${t.id}`)}>
+                  {t.submitted_at ? (t.can_write ? 'Ver/editar anamnese' : 'Ver anamnese') : 'Redigir anamnese'}
+                </button>
               )}
               <button className="btn btn-primary" disabled={!t.can_start || busy === t.id} onClick={() => start(t)}>
                 {!t.can_start ? 'Tarefa encerrada' : busy === t.id ? 'Iniciando…' : t.last_session_id ? 'Nova conversa' : 'Iniciar conversa'}

@@ -1,7 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import TurmasPage from './pages/TurmasPage'
+import AnamnesePage from './pages/AnamnesePage'
+import ClassPage from './pages/ClassPage'
 import MatriculaPage from './pages/MatriculaPage'
+import SessionExpiredModal from './components/SessionExpiredModal'
 import PrivateRoute from './components/PrivateRoute'
 import LoginPage from './pages/LoginPage'
 import InicioPage from './pages/InicioPage'
@@ -33,6 +36,9 @@ function AppRoutes() {
       <Route path="/gerar" element={<PrivateRoute roles={STAFF}><GerarPacientePage /></PrivateRoute>} />
       <Route path="/cadastrar" element={<PrivateRoute roles={STAFF}><CadastrarPacientePage /></PrivateRoute>} />
       <Route path="/turmas" element={<PrivateRoute roles={STAFF}><TurmasPage /></PrivateRoute>} />
+      <Route path="/tarefas/:assignmentId" element={<PrivateRoute roles={['student']}><AnamnesePage /></PrivateRoute>} />
+      <Route path="/tarefas/:assignmentId/revisao" element={<PrivateRoute roles={STAFF}><AnamnesePage review /></PrivateRoute>} />
+      <Route path="/turmas/:id" element={<PrivateRoute><ClassPage /></PrivateRoute>} />
       <Route path="/matricula" element={<PrivateRoute roles={['student']} skipEnrollment><MatriculaPage /></PrivateRoute>} />
       <Route path="/usuarios" element={<PrivateRoute roles={STAFF}><UsuariosPage /></PrivateRoute>} />
       <Route path="/chat" element={<PrivateRoute><ChatPage /></PrivateRoute>} />
@@ -47,6 +53,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <SessionExpiredModal />
       </AuthProvider>
     </BrowserRouter>
   )
