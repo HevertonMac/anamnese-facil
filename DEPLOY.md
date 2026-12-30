@@ -81,8 +81,8 @@ Após obter a URL do Vercel:
 
 ## Passo 4b — Migrações do banco (rodar ANTES de subir esta versão)
 
-Esta versão adiciona as tabelas `refresh_tokens` (0011), `anamnese_submissions` (0012) e `email_log` (0013).
-Todas são idempotentes (`IF NOT EXISTS`), então podem rodar antes ou depois do `create_all` do startup:
+Esta versão adiciona as tabelas `refresh_tokens` (0011) e `anamnese_submissions` (0012). A 0013 cria `email_log`,
+reservada para os avisos por e-mail (ainda não implementados). Todas são idempotentes (`IF NOT EXISTS`):
 
 ```bash
 cd backend && DATABASE_URL=postgresql+asyncpg://... alembic upgrade head
@@ -101,54 +101,8 @@ O access token dura `ACCESS_TOKEN_EXPIRE_MINUTES` (30) e é renovado sozinho por
 - Com o proxy do Vercel (`frontend/vercel.json`, `VITE_API_URL` vazio) o cookie é de primeira parte (mesmo site do
   frontend), o que funciona em todos os navegadores.
 - Se o frontend chamar o Render direto (`VITE_API_URL` apontando para outro domínio) o cookie é de terceiros
-  (`SameSite=None; Secure`) e o Safari/alguns navegadores podem bloqueá-lo. Prefira o proxy ou um domínio próprio
-  (ex.: `app.seudominio.com` e `api.seudominio.com`).
+  (`SameSite=None; Secure`) e o Safari/alguns navegadores podem bloqueá-lo. Prefira o proxy ou um domínio próprio.
 - `ENVIRONMENT=production` é obrigatório em produção (ativa `Secure`). `ALLOWED_ORIGINS` precisa listar a origem exata do frontend.
-
----
-
-## Passo 4d — E-mails de aviso (opcional)
-
-Avisos enviados ao aluno: **tarefa recebida** (inclusive para quem é aprovado depois) e **prazo em menos de 24 h
-sem anamnese submetida**.
-
-**Restrições do plano free do Render** (conferidas na documentação do Render, 12/2026):
-
-- Portas SMTP de saída **25, 465 e 587 são bloqueadas** nos web services gratuitos (desde 16/09/2025). SMTP (Gmail,
-  Outlook etc.) vai dar timeout. Por isso o envio usa a **API HTTP** do provedor (porta 443, sem bloqueio).
-- O serviço **hiberna após 15 min sem requisições**. O aviso de tarefa sai logo após a ação do professor (o servidor
-  está acordado). O lembrete de prazo **não pode depender do processo web**: é disparado por um agendador externo.
-
-**Opções de provedor**
-
-| Opção | Prós | Contras |
-|---|---|---|
-| **Resend (implementado)** | API HTTP simples; plano grátis de 100 e-mails/dia e 3.000/mês | Para enviar a qualquer destinatário é preciso verificar um domínio seu (DNS) |
-| Brevo | Plano grátis com cota diária maior (conferir no site) | Exigiria um novo adaptador (a interface é pequena: `notifications/email.py`) |
-| SMTP (Gmail etc.) | Sem cadastro novo | Bloqueado no free; só funcionaria em plano pago do Render (465/587) |
-
-**Configuração (Render → Environment)**
-
-| Variável | Valor |
-|---|---|
-| `RESEND_API_KEY` | Chave criada em https://resend.com/api-keys |
-| `EMAIL_FROM` | `Ausculta <avisos@seu-dominio.com.br>` (domínio verificado no Resend) |
-| `APP_BASE_URL` | URL do frontend, usada nos links (ex.: `https://anamnese-facil.vercel.app`) |
-| `CRON_SECRET` | Texto longo e aleatório (ex.: `openssl rand -hex 32`) |
-
-Sem `RESEND_API_KEY` nada é enviado: a mensagem só aparece no log (`[email] ... não enviado`).
-Os envios ficam em `email_log` (um por tipo e por tarefa do aluno), então nunca duplicam; falhas são retentadas
-até 3 vezes pelo agendador e não impedem criar a tarefa.
-
-**Agendador do lembrete (externo)**
-
-O workflow `.github/workflows/reminders.yml` chama `POST /api/v1/internal/reminders` de hora em hora (e acorda o
-servidor). No GitHub: Settings → Secrets and variables → Actions, crie:
-
-- `API_BASE_URL` = `https://anamnese-facil.onrender.com` (sem barra no fim)
-- `CRON_SECRET` = o mesmo valor configurado no Render
-
-Alternativa sem GitHub: cron-job.org com `POST` na mesma URL e o header `X-Cron-Secret`.
 
 ---
 

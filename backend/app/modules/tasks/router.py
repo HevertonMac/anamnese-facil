@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +22,6 @@ from app.db.models import (
 )
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service as class_service
-from app.modules.notifications.service import notify_task_assigned
 from app.modules.tasks import service
 from app.modules.tasks.service import CLOSED, MANUAL, OPEN, RANDOM
 
@@ -209,8 +208,7 @@ async def _valid_patients(db: AsyncSession, ids: set[uuid.UUID]) -> None:
 
 @router.post("/classes/{class_id}/tasks", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 async def create_task(
-    class_id: uuid.UUID, body: TaskCreate, background: BackgroundTasks,
-    actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db),
+    class_id: uuid.UUID, body: TaskCreate, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)
 ):
     await _class_or_404(db, class_id)
     if not await class_service.can_manage_class(db, actor, class_id):
@@ -245,14 +243,9 @@ async def create_task(
     await db.flush()
     for pid in pool:
         db.add(ClassTaskPatient(task_id=task.id, patient_id=pid))
-    new_ids: list[uuid.UUID] = []
     for sid, pid in plan.items():
-        aid = uuid.uuid4()
-        new_ids.append(aid)
-        db.add(TaskAssignment(id=aid, task_id=task.id, student_id=sid, patient_id=pid))
+        db.add(TaskAssignment(id=uuid.uuid4(), task_id=task.id, student_id=sid, patient_id=pid))
     await db.commit()
-    # E-mail em segundo plano, depois da resposta: se falhar, a tarefa já está criada.
-    background.add_task(notify_task_assigned, new_ids)
     return (await _task_outs(db, [task]))[0]
 
 
@@ -314,8 +307,7 @@ async def delete_task(task_id: uuid.UUID, actor: User = Depends(require_staff), 
 
 @router.put("/tasks/{task_id}/assignments", response_model=TaskOut)
 async def set_assignment(
-    task_id: uuid.UUID, body: AssignmentIn, background: BackgroundTasks,
-    actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db),
+    task_id: uuid.UUID, body: AssignmentIn, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)
 ):
     """Atribui (ou troca) o paciente de um aluno. Não troca depois que o aluno já conversou."""
     task = await _task_or_404(db, task_id)
@@ -329,18 +321,14 @@ async def set_assignment(
             select(TaskAssignment).where(TaskAssignment.task_id == task.id, TaskAssignment.student_id == body.student_id)
         )
     ).scalar_one_or_none()
-    new_id: Optional[uuid.UUID] = None
     if existing is None:
-        new_id = uuid.uuid4()
-        db.add(TaskAssignment(id=new_id, task_id=task.id, student_id=body.student_id, patient_id=body.patient_id))
+        db.add(TaskAssignment(id=uuid.uuid4(), task_id=task.id, student_id=body.student_id, patient_id=body.patient_id))
     elif existing.patient_id != body.patient_id:
         total, _ = (await _session_stats(db, [existing.id])).get(existing.id, (0, 0))
         if total > 0:
             raise HTTPException(status.HTTP_409_CONFLICT, "O aluno já conversou com este paciente; não dá para trocar")
         existing.patient_id = body.patient_id
     await db.commit()
-    if new_id is not None:  # aluno que ainda não tinha esta tarefa
-        background.add_task(notify_task_assigned, [new_id])
     return (await _task_outs(db, [task]))[0]
 
 

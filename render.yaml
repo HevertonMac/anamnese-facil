@@ -49,17 +49,6 @@ services:
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "7"
 
-      # E-mail por API HTTP (o plano free do Render bloqueia SMTP). Sem chave, só registra no log.
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: APP_BASE_URL
-        sync: false
-      # Segredo do agendador externo (.github/workflows/reminders.yml) para os lembretes de prazo
-      - key: CRON_SECRET
-        sync: false
-
       # Substituir pela URL real do frontend após o deploy no Vercel
       # Ex.: https://anamnese-facil.vercel.app,http://localhost:3000
       - key: ALLOWED_ORIGINS

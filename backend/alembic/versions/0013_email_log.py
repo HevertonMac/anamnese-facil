@@ -1,4 +1,6 @@
-"""Registro de e-mails de notificação (evita envio duplicado)
+"""Tabela email_log (reservada para as notificações por e-mail, ainda não implementadas)
+
+Já aplicada em produção; mantida para o histórico do Alembic ficar consistente.
 
 Idempotente (IF NOT EXISTS).
 
