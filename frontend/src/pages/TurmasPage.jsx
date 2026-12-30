@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import ClassTasks from '../components/ClassTasks'
@@ -277,7 +277,7 @@ export default function TurmasPage() {
               {classes.map(c => (
                 <Fragment key={c.id}>
                   <tr>
-                    <td>{c.title}</td>
+                    <td><Link to={`/turmas/${c.id}`}>{c.title}</Link></td>
                     <td>{c.teachers.map(t => t.full_name).join(', ') || '—'}</td>
                     <td>{c.approved_count} aprovados{c.pending_count > 0 && ` · ${c.pending_count} pendentes`}</td>
                     <td><span className={`badge ${c.status === 'open' ? 'badge-green' : 'badge-gray'}`}>{c.status === 'open' ? 'Aberta' : 'Fechada'}</span></td>

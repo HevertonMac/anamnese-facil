@@ -307,16 +307,22 @@ async def set_assignment(
 @router.get("/tasks/mine", response_model=list[MyAssignmentOut])
 async def my_tasks(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Tarefas do aluno com o paciente atribuído e se ainda dá para iniciar uma conversa."""
-    rows = (
-        await db.execute(
-            select(TaskAssignment, ClassTask, SchoolClass, VirtualPatient)
-            .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
-            .join(SchoolClass, SchoolClass.id == ClassTask.class_id)
-            .join(VirtualPatient, VirtualPatient.id == TaskAssignment.patient_id)
-            .where(TaskAssignment.student_id == user.id)
-            .order_by(ClassTask.created_at.desc())
-        )
-    ).all()
+    return await my_assignments(db, user)
+
+
+async def my_assignments(db: AsyncSession, user: User, class_id: Optional[uuid.UUID] = None) -> list[MyAssignmentOut]:
+    """Atribuições do aluno (todas, ou só as de uma turma), com o paciente e se ainda dá para conversar."""
+    stmt = (
+        select(TaskAssignment, ClassTask, SchoolClass, VirtualPatient)
+        .join(ClassTask, ClassTask.id == TaskAssignment.task_id)
+        .join(SchoolClass, SchoolClass.id == ClassTask.class_id)
+        .join(VirtualPatient, VirtualPatient.id == TaskAssignment.patient_id)
+        .where(TaskAssignment.student_id == user.id)
+        .order_by(ClassTask.created_at.desc())
+    )
+    if class_id is not None:
+        stmt = stmt.where(ClassTask.class_id == class_id)
+    rows = (await db.execute(stmt)).all()
     ids = [a.id for a, _, _, _ in rows]
     stats = await _session_stats(db, ids)
     last: dict[uuid.UUID, uuid.UUID] = {}

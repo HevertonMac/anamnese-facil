@@ -63,7 +63,7 @@ export default function MatriculaPage() {
               {classes.length === 0 && <tr><td colSpan={4}>Nenhuma turma aberta no momento.</td></tr>}
               {classes.map(c => (
                 <tr key={c.id}>
-                  <td>{c.title}</td>
+                  <td>{c.my_enrollment === 'approved' ? <Link to={`/turmas/${c.id}`}>{c.title}</Link> : c.title}</td>
                   <td>{c.teachers.map(t => t.full_name).join(', ') || '—'}</td>
                   <td>{c.my_enrollment && <span className={`badge ${BADGE[c.my_enrollment]}`}>{LABEL[c.my_enrollment]}</span>}</td>
                   <td>

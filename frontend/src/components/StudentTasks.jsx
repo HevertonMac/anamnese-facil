@@ -8,9 +8,11 @@ const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', don
 export const fmtDue = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 // Aluno só conversa com os pacientes que as tarefas atribuíram a ele.
-export default function StudentTasks() {
+// `preloaded`/`onChange`: a página da turma já trouxe as tarefas e recarrega por conta própria.
+export default function StudentTasks({ preloaded = null, onChange = null, hideIntro = false }) {
   const navigate = useNavigate()
-  const [tasks, setTasks] = useState(null)
+  const [loaded, setTasks] = useState(null)
+  const tasks = preloaded ?? loaded
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
 
@@ -24,7 +26,7 @@ export default function StudentTasks() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { if (!preloaded) load() }, [load, preloaded])
 
   async function start(t) {
     setBusy(t.id)
@@ -36,7 +38,7 @@ export default function StudentTasks() {
       const d = err.response?.data?.detail
       setError(typeof d === 'string' ? d : 'Não foi possível iniciar a conversa.')
       setBusy(null)
-      load()
+      if (onChange) onChange(); else load()
     }
   }
 
@@ -44,10 +46,10 @@ export default function StudentTasks() {
 
   return (
     <div style={{ maxWidth: 760 }}>
-      <p style={{ marginTop: 0 }}>
+      {!hideIntro && <p style={{ marginTop: 0 }}>
         Você conversa com os pacientes virtuais que seus professores atribuíram em cada tarefa.
         O paciente só responde ao que for perguntado.
-      </p>
+      </p>}
       {error && <div className="alert alert-error">{error}</div>}
       {tasks.length === 0 && !error && (
         <div className="card">Você ainda não tem tarefas. Quando um professor atribuir um paciente, ele aparece aqui.</div>

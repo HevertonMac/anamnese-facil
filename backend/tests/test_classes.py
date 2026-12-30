@@ -245,3 +245,63 @@ async def test_historico_da_turma_consulta_sessoes_das_tarefas(mock_db_session):
     assert await classes_service.class_has_history(mock_db_session, uuid.uuid4()) is True
     r.first.return_value = None
     assert await classes_service.class_has_history(mock_db_session, uuid.uuid4()) is False
+
+
+# ── ambiente da turma (/classes/{id}/overview) ─────────────
+
+def _info(turma):
+    return classes_router.ClassOut(
+        id=str(turma.id), title="2026.3 - X", name=turma.name, period=turma.period, status="open",
+        pending_count=3, approved_count=9,
+    )
+
+
+def _preparar_overview(monkeypatch, mock_db_session, matricula, pode_gerir=False):
+    turma = _turma()
+    monkeypatch.setattr(classes_router, "_get_class", AsyncMock(return_value=turma))
+    monkeypatch.setattr(classes_router, "_build_out", AsyncMock(return_value=[_info(turma)]))
+    minhas = AsyncMock(return_value=[])
+    monkeypatch.setattr(classes_router, "my_assignments", minhas)
+    monkeypatch.setattr(classes_router, "_task_outs", AsyncMock(return_value=[]))
+    monkeypatch.setattr(classes_service, "can_manage_class", AsyncMock(return_value=pode_gerir))
+    r = MagicMock()
+    r.scalar_one_or_none.return_value = matricula
+    r.all.return_value = []
+    r.scalars.return_value.all.return_value = []
+    mock_db_session.execute = AsyncMock(return_value=r)
+    return turma, minhas
+
+
+async def test_aluno_aprovado_ve_so_o_proprio(api_client, mock_db_session, monkeypatch):
+    aluno = _as("student")
+    turma, minhas = _preparar_overview(monkeypatch, mock_db_session, "approved")
+    r = await api_client.get(f"/api/v1/classes/{turma.id}/overview")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["view"] == "student"
+    assert body["enrollments"] == [] and body["tasks"] == []  # nada de colegas nem visão da equipe
+    assert body["info"]["pending_count"] == 0 and body["info"]["approved_count"] == 0
+    minhas.assert_awaited_once()
+    assert minhas.await_args.args[1] is aluno and minhas.await_args.args[2] == turma.id
+
+
+@pytest.mark.parametrize("matricula", [None, "pending", "rejected"])
+async def test_aluno_nao_aprovado_nao_entra(api_client, mock_db_session, monkeypatch, matricula):
+    _as("student")
+    turma, minhas = _preparar_overview(monkeypatch, mock_db_session, matricula)
+    assert (await api_client.get(f"/api/v1/classes/{turma.id}/overview")).status_code == 403
+    minhas.assert_not_awaited()
+
+
+async def test_responsavel_ve_a_turma_inteira(api_client, mock_db_session, monkeypatch):
+    _as("teacher")
+    turma, _ = _preparar_overview(monkeypatch, mock_db_session, None, pode_gerir=True)
+    r = await api_client.get(f"/api/v1/classes/{turma.id}/overview")
+    assert r.status_code == 200 and r.json()["view"] == "staff"
+    assert r.json()["info"]["approved_count"] == 9
+
+
+async def test_professor_de_outra_turma_nao_ve(api_client, mock_db_session, monkeypatch):
+    _as("teacher")
+    turma, _ = _preparar_overview(monkeypatch, mock_db_session, None, pode_gerir=False)
+    assert (await api_client.get(f"/api/v1/classes/{turma.id}/overview")).status_code == 403

@@ -16,11 +16,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import ClassEnrollment, ClassTeacher, SchoolClass, User
+from app.db.models import ClassEnrollment, ClassTask, ClassTeacher, SchoolClass, User
 from app.modules.auth import roles
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service
 from app.modules.tasks import service as task_service
+from app.modules.tasks.router import MyAssignmentOut, TaskOut, _task_outs, my_assignments
 from app.modules.classes.service import APPROVED, CLOSED, OPEN, PENDING, REJECTED
 
 router = APIRouter(prefix="/classes", tags=["classes"])
@@ -65,6 +66,16 @@ class EnrollmentOut(BaseModel):
     student_email: str
     status: str
     created_at: Optional[datetime] = None
+
+
+class ClassOverview(BaseModel):
+    """Página da turma. `view` define o que vem preenchido: o aluno recebe só as próprias tarefas;
+    a equipe recebe alunos, matrículas e todas as tarefas."""
+    view: str  # student | staff
+    info: ClassOut
+    my_tasks: list[MyAssignmentOut] = []
+    enrollments: list[EnrollmentOut] = []
+    tasks: list[TaskOut] = []
 
 
 def _title(c: SchoolClass) -> str:
@@ -248,6 +259,51 @@ async def cancel_enrollment(
 
 
 # ── gestão de uma turma ──────────────────────────────────
+
+@router.get("/{class_id}/overview", response_model=ClassOverview)
+async def class_overview(
+    class_id: uuid.UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """Ambiente da turma. Aluno aprovado vê a turma e as próprias tarefas (nunca dados de colegas);
+    quem gere a turma vê alunos, matrículas, tarefas e andamento. Os demais recebem 403."""
+    school_class = await _get_class(db, class_id)
+    if user.role == roles.STUDENT:
+        enrollment = (
+            await db.execute(
+                select(ClassEnrollment.status).where(
+                    ClassEnrollment.class_id == class_id, ClassEnrollment.student_id == user.id
+                )
+            )
+        ).scalar_one_or_none()
+        if enrollment != APPROVED:
+            raise _forbidden("Você não está matriculado nesta turma")
+        info = (await _build_out(db, [school_class], student=user))[0]
+        info.pending_count = info.approved_count = 0  # contagem de colegas não é do aluno
+        return ClassOverview(view="student", info=info, my_tasks=await my_assignments(db, user, class_id))
+    if not await service.can_manage_class(db, user, class_id):
+        raise _forbidden("Você não pode ver esta turma")
+    info = (await _build_out(db, [school_class]))[0]
+    enrollments = (
+        await db.execute(
+            select(ClassEnrollment, User)
+            .join(User, User.id == ClassEnrollment.student_id)
+            .where(ClassEnrollment.class_id == class_id)
+            .order_by(User.full_name)
+        )
+    ).all()
+    tasks = (
+        await db.execute(select(ClassTask).where(ClassTask.class_id == class_id).order_by(ClassTask.created_at.desc()))
+    ).scalars().all()
+    return ClassOverview(
+        view="staff", info=info,
+        enrollments=[
+            EnrollmentOut(id=str(e.id), student_id=str(u.id), student_name=u.full_name, student_email=u.email,
+                          status=e.status, created_at=e.created_at)
+            for e, u in enrollments
+        ],
+        tasks=await _task_outs(db, list(tasks)),
+    )
+
 
 @router.patch("/{class_id}", response_model=ClassOut)
 async def update_class(
