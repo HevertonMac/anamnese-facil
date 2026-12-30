@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import TurmasPage from './pages/TurmasPage'
 import MatriculaPage from './pages/MatriculaPage'
+import SessionExpiredModal from './components/SessionExpiredModal'
 import PrivateRoute from './components/PrivateRoute'
 import LoginPage from './pages/LoginPage'
 import InicioPage from './pages/InicioPage'
@@ -47,6 +48,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <SessionExpiredModal />
       </AuthProvider>
     </BrowserRouter>
   )

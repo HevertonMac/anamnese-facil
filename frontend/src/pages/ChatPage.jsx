@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import useLocalDraft from '../hooks/useLocalDraft'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
@@ -109,7 +110,7 @@ function ChatSession({ sessionId }) {
   const [session, setSession] = useState(null)
   const [patient, setPatient] = useState(null)
   const [messages, setMessages] = useState([])
-  const [input, setInput] = useState('')
+  const [input, setInput, clearInput] = useLocalDraft(`chat:${sessionId}`)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const bottomRef = useRef(null)
@@ -142,7 +143,7 @@ function ChatSession({ sessionId }) {
     try {
       const r = await client.post(`/chat/sessions/${sessionId}/messages`, { content })
       setMessages(ms => [...ms, r.data.user_message, r.data.patient_message])
-      setInput('')
+      clearInput()
     } catch (err) {
       setError(errorMessage(err, 'Falha ao enviar a mensagem. Tente novamente.'))
     } finally {

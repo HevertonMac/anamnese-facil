@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLE_LABELS } from '../roles'
 import { isServerWakingUp, wakeServer } from '../api/client'
+import GoogleSignInButton from '../components/GoogleSignInButton'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const REQUESTABLE = ['student', 'teacher', 'coordinator', 'admin']
@@ -22,54 +23,31 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(null) // status devolvido pelo servidor
   const [loading, setLoading] = useState(false)
-  const buttonRef = useRef(null)
   const roleRef = useRef(role) // o callback do Google é criado uma vez; lê o papel atual daqui
   roleRef.current = role
 
   // Começa a acordar o backend assim que a tela abre, antes do usuário clicar em entrar.
   useEffect(() => { wakeServer() }, [])
 
-  useEffect(() => {
-    if (!CLIENT_ID) {
-      setError('Login com Google não configurado (VITE_GOOGLE_CLIENT_ID).')
-      return
+  async function onCredential(credential) {
+    setError('')
+    setNotice(null)
+    setLoading(true)
+    try {
+      const data = await loginWithGoogle(credential, roleRef.current)
+      if (data.access_token) navigate('/')
+      // Ativa mas sem token = papel desconhecido no cadastro: não entra, mas avisa
+      else setNotice(data.status === 'active' ? 'norole' : data.status)
+    } catch (err) {
+      setError(
+        isServerWakingUp(err)
+          ? 'O servidor estava inativo e ainda está iniciando. Aguarde alguns segundos e tente novamente.'
+          : err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.'
+      )
+    } finally {
+      setLoading(false)
     }
-
-    async function onCredential({ credential }) {
-      setError('')
-      setNotice(null)
-      setLoading(true)
-      try {
-        const data = await loginWithGoogle(credential, roleRef.current)
-        if (data.access_token) navigate('/')
-        // Ativa mas sem token = papel desconhecido no cadastro: não entra, mas avisa
-        else setNotice(data.status === 'active' ? 'norole' : data.status)
-      } catch (err) {
-        setError(
-          isServerWakingUp(err)
-            ? 'O servidor estava inativo e ainda está iniciando. Aguarde alguns segundos e tente novamente.'
-            : err.response?.data?.detail || 'Não foi possível entrar com o Google. Tente novamente.'
-        )
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    // O script do Google carrega async: espera ficar disponível.
-    let timer
-    function init() {
-      if (!window.google?.accounts?.id) {
-        timer = setTimeout(init, 150)
-        return
-      }
-      window.google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential })
-      window.google.accounts.id.renderButton(buttonRef.current, {
-        theme: 'outline', size: 'large', text: 'signin_with', locale: 'pt-BR', width: 280,
-      })
-    }
-    init()
-    return () => clearTimeout(timer)
-  }, [loginWithGoogle, navigate])
+  }
 
   const [noticeClass, noticeText] = STATUS_MESSAGES[notice] || []
 
@@ -96,7 +74,9 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div ref={buttonRef} style={{ display: 'flex', justifyContent: 'center', marginTop: 8, opacity: loading ? 0.5 : 1 }} />
+        {CLIENT_ID
+          ? <GoogleSignInButton onCredential={onCredential} style={{ marginTop: 8, opacity: loading ? 0.5 : 1 }} />
+          : <div className="alert alert-error">Login com Google não configurado (VITE_GOOGLE_CLIENT_ID).</div>}
       </div>
     </div>
   )
