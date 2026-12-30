@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
-    ClassEnrollment, ClassTask, ClassTaskPatient, TaskAssignment, User,
+    AnamneseSubmission, ClassEnrollment, ClassTask, ClassTaskPatient, TaskAssignment, User,
 )
 
 OPEN, CLOSED = "open", "closed"
@@ -96,11 +96,32 @@ def is_overdue(task: ClassTask) -> bool:
     return task.due_at is not None and task.due_at < datetime.now(timezone.utc)
 
 
-def progress_state(total_sessions: int, ended_sessions: int) -> str:
-    """pending (não começou) | in_progress (conversou, não encerrou) | done (encerrou uma simulação)."""
-    if ended_sessions > 0:
+def progress_state(total_sessions: int, ended_sessions: int, submitted: bool = False) -> str:
+    """Situação do aluno na tarefa. "Concluída" (done) = anamnese submetida.
+
+    pending       nem conversou
+    in_progress   conversou, ainda sem encerrar
+    to_submit     encerrou a conversa e falta submeter a anamnese (inclui tarefas antigas, de
+                  antes da submissão existir)
+    done          anamnese submetida
+    """
+    if submitted:
         return "done"
+    if ended_sessions > 0:
+        return "to_submit"
     return "in_progress" if total_sessions > 0 else "pending"
+
+
+async def submitted_assignment_ids(db: AsyncSession, assignment_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Atribuições com anamnese submetida (rascunho não conta)."""
+    if not assignment_ids:
+        return set()
+    rows = await db.execute(
+        select(AnamneseSubmission.assignment_id).where(
+            AnamneseSubmission.assignment_id.in_(assignment_ids), AnamneseSubmission.submitted_at.is_not(None)
+        )
+    )
+    return set(rows.scalars().all())
 
 
 async def is_patient_assigned(db: AsyncSession, user: User, patient_id: uuid.UUID) -> bool:

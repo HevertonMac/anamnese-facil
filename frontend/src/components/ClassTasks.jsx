@@ -1,9 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import client from '../api/client'
-import { fmtDue } from './StudentTasks'
-
-const STATE_BADGE = { pending: 'badge-gray', in_progress: 'badge-amber', done: 'badge-green' }
-const STATE_LABEL = { pending: 'Não iniciada', in_progress: 'Em andamento', done: 'Concluída' }
+import { Link } from 'react-router-dom'
+import { fmtDue, STATE_BADGE, STATE_LABEL } from './StudentTasks'
 const EMPTY = { title: '', instructions: '', due: '', mode: 'random', patientIds: [], picks: {} }
 
 const label = (p) => `Caso ${p.case_number} — ${p.nome}, ${p.idade} anos`
@@ -193,7 +191,7 @@ export default function ClassTasks({ classId, startCreating = false, focusTask =
                 <div className="task-meta">
                   {t.mode === 'random' ? `Sorteio entre ${t.pool.length} paciente(s)` : 'Atribuição individual'}
                   {' · '}{t.due_at ? `prazo ${fmtDue(t.due_at)}` : 'sem prazo'}
-                  {' · '}{t.done_count}/{total} concluídas
+                  {' · '}{t.done_count}/{total} submetidas
                 </div>
               </div>
               <div className="flex-row">
@@ -209,22 +207,26 @@ export default function ClassTasks({ classId, startCreating = false, focusTask =
             {expanded === t.id && (
               <div className="table-wrap" style={{ marginTop: 10 }}>
                 <table>
-                  <thead><tr><th>Aluno</th><th>Paciente</th><th>Conversas</th><th>Situação</th></tr></thead>
+                  <thead><tr><th>Aluno</th><th>Paciente</th><th>Conversas</th><th>Situação</th><th>Submissão</th></tr></thead>
                   <tbody>
-                    {total === 0 && <tr><td colSpan={4}>Nenhum aluno atribuído.</td></tr>}
+                    {total === 0 && <tr><td colSpan={5}>Nenhum aluno atribuído.</td></tr>}
                     {t.assignments.map(a => (
                       <tr key={a.id}>
                         <td>{a.student_name}</td>
                         <td>{label(a.patient)}</td>
                         <td>{a.sessions}</td>
                         <td><span className={`badge ${STATE_BADGE[a.state]}`}>{STATE_LABEL[a.state]}</span></td>
+                        <td>
+                          {a.submitted_at ? <>{fmtDue(a.submitted_at)}{' '}</> : '—'}
+                          {(a.submitted_at || a.sessions > 0) && <Link to={`/tarefas/${a.id}/revisao`}>{a.submitted_at ? 'Ler' : 'Ver conversa'}</Link>}
+                        </td>
                       </tr>
                     ))}
                     {semTarefa.map(s => (
                       <Fragment key={s.student_id}>
                         <tr>
                           <td>{s.student_name}</td>
-                          <td colSpan={3}>
+                          <td colSpan={4}>
                             <select className="form-control" value="" disabled={busy === `${t.id}-${s.student_id}`}
                               onChange={e => e.target.value && assign(t, s.student_id, e.target.value)}>
                               <option value="">Sem paciente — atribuir…</option>

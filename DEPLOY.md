@@ -79,6 +79,33 @@ Após obter a URL do Vercel:
 
 ---
 
+## Passo 4b — Migrações do banco (rodar ANTES de subir esta versão)
+
+Esta versão adiciona as tabelas `refresh_tokens` (0011) e `anamnese_submissions` (0012). A 0013 cria `email_log`,
+reservada para os avisos por e-mail (ainda não implementados). Todas são idempotentes (`IF NOT EXISTS`):
+
+```bash
+cd backend && DATABASE_URL=postgresql+asyncpg://... alembic upgrade head
+```
+
+Tarefas antigas **não são alteradas**: as que já têm conversa encerrada passam a aparecer como
+"Falta submeter" até o aluno redigir e submeter a anamnese ("Concluída" = anamnese submetida).
+
+---
+
+## Passo 4c — Sessão do usuário (cookie de renovação)
+
+O access token dura `ACCESS_TOKEN_EXPIRE_MINUTES` (30) e é renovado sozinho por um refresh token
+(`REFRESH_TOKEN_EXPIRE_DAYS`, 7) guardado em cookie httpOnly. Usuário desativado não renova.
+
+- Com o proxy do Vercel (`frontend/vercel.json`, `VITE_API_URL` vazio) o cookie é de primeira parte (mesmo site do
+  frontend), o que funciona em todos os navegadores.
+- Se o frontend chamar o Render direto (`VITE_API_URL` apontando para outro domínio) o cookie é de terceiros
+  (`SameSite=None; Secure`) e o Safari/alguns navegadores podem bloqueá-lo. Prefira o proxy ou um domínio próprio.
+- `ENVIRONMENT=production` é obrigatório em produção (ativa `Secure`). `ALLOWED_ORIGINS` precisa listar a origem exata do frontend.
+
+---
+
 ## Passo 5 (opcional) — Ingestão dos casos clínicos
 
 Para popular o banco com os 10 casos já existentes:

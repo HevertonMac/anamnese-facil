@@ -121,9 +121,13 @@ async def test_tarefa_aberta_dentro_do_prazo_inicia():
     assert r is a
 
 
-@pytest.mark.parametrize("total,ended,estado", [(0, 0, "pending"), (2, 0, "in_progress"), (3, 1, "done")])
-def test_estado_da_tarefa(total, ended, estado):
-    assert service.progress_state(total, ended) == estado
+@pytest.mark.parametrize("total,ended,submetida,estado", [
+    (0, 0, False, "pending"), (2, 0, False, "in_progress"),
+    (3, 1, False, "to_submit"),   # conversa encerrada sem anamnese (inclui tarefas antigas)
+    (3, 1, True, "done"), (1, 0, True, "done"),
+])
+def test_estado_da_tarefa(total, ended, submetida, estado):
+    assert service.progress_state(total, ended, submetida) == estado
 
 
 async def test_aluno_novo_recebe_so_tarefas_aleatorias(mock_db_session):
@@ -332,3 +336,32 @@ async def test_minhas_tarefas_vazio_para_quem_nao_tem(api_client, mock_db_sessio
     mock_db_session.execute = AsyncMock(return_value=r)
     resp = await api_client.get("/api/v1/tasks/mine")
     assert resp.status_code == 200 and resp.json() == []
+
+
+async def test_tarefa_com_anamneses_nao_e_excluida(api_client, mock_db_session, monkeypatch):
+    from app.modules.tasks import router as tasks_router
+    from app.modules.classes import service as cs
+    _as("teacher")
+    tarefa = MagicMock(id=uuid.uuid4(), class_id=uuid.uuid4())
+    monkeypatch.setattr(tasks_router, "_task_or_404", AsyncMock(return_value=tarefa))
+    monkeypatch.setattr(cs, "can_manage_class", AsyncMock(return_value=True))
+    r = MagicMock()
+    r.first.return_value = (uuid.uuid4(),)
+    mock_db_session.execute = AsyncMock(return_value=r)
+    resp = await api_client.delete(f"/api/v1/tasks/{tarefa.id}")
+    assert resp.status_code == 409 and "Encerre a tarefa" in resp.json()["detail"]
+    mock_db_session.delete.assert_not_awaited()
+
+
+async def test_tarefa_sem_anamneses_e_excluida(api_client, mock_db_session, monkeypatch):
+    from app.modules.tasks import router as tasks_router
+    from app.modules.classes import service as cs
+    _as("teacher")
+    tarefa = MagicMock(id=uuid.uuid4(), class_id=uuid.uuid4())
+    monkeypatch.setattr(tasks_router, "_task_or_404", AsyncMock(return_value=tarefa))
+    monkeypatch.setattr(cs, "can_manage_class", AsyncMock(return_value=True))
+    r = MagicMock()
+    r.first.return_value = None
+    mock_db_session.execute = AsyncMock(return_value=r)
+    assert (await api_client.delete(f"/api/v1/tasks/{tarefa.id}")).status_code == 204
+    mock_db_session.delete.assert_awaited_once_with(tarefa)

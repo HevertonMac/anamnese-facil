@@ -95,7 +95,8 @@ class TestDetalheDoCaso:
         assert body["diagnostico_principal"] == "Pneumotórax espontâneo primário"
         assert "agente_ia" in body["case_data"]
 
-    async def test_consulta_de_sessao_filtra_por_aluno_paciente_e_encerrada(self, api_client, mock_db_session):
+    async def test_gabarito_so_depois_de_submeter_a_anamnese(self, api_client, mock_db_session):
+        """Encerrar a conversa não libera o gabarito: só a anamnese submetida (do próprio aluno, desse paciente)."""
         user = _as("student")
         _detail_db(mock_db_session, _patient(), finished_session=False)
         pid = uuid.uuid4()
@@ -103,9 +104,10 @@ class TestDetalheDoCaso:
         sql = mock_db_session.execute.await_args_list[2].args[0]
         compiled = sql.compile(compile_kwargs={"literal_binds": False})
         text = str(sql)
-        assert "simulation_sessions.student_id" in text and "simulation_sessions.patient_id" in text
-        assert "simulation_sessions.status" in text
-        assert user.id in compiled.params.values() and pid in compiled.params.values() and "ended" in compiled.params.values()
+        assert "anamnese_submissions.submitted_at IS NOT NULL" in text
+        assert "task_assignments.student_id" in text and "task_assignments.patient_id" in text
+        assert "simulation_sessions" not in text
+        assert user.id in compiled.params.values() and pid in compiled.params.values()
 
     @pytest.mark.parametrize("role", ["admin", "teacher"])
     async def test_admin_e_professor_veem_tudo_sem_consultar_sessoes(self, api_client, mock_db_session, role):

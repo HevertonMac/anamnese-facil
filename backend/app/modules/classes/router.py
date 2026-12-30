@@ -16,11 +16,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import ClassEnrollment, ClassTeacher, SchoolClass, User
+from app.db.models import ClassEnrollment, ClassTask, ClassTeacher, SchoolClass, User
 from app.modules.auth import roles
 from app.modules.auth.router import get_current_user, require_staff
 from app.modules.classes import service
 from app.modules.tasks import service as task_service
+from app.modules.tasks.router import MyAssignmentOut, TaskOut, _task_outs, my_assignments
 from app.modules.classes.service import APPROVED, CLOSED, OPEN, PENDING, REJECTED
 
 router = APIRouter(prefix="/classes", tags=["classes"])
@@ -55,6 +56,7 @@ class ClassOut(BaseModel):
     approved_count: int = 0
     # Situação do pedido do aluno que consulta (None = ainda não pediu).
     my_enrollment: Optional[str] = None
+    my_enrollment_id: Optional[str] = None
 
 
 class EnrollmentOut(BaseModel):
@@ -64,6 +66,16 @@ class EnrollmentOut(BaseModel):
     student_email: str
     status: str
     created_at: Optional[datetime] = None
+
+
+class ClassOverview(BaseModel):
+    """Página da turma. `view` define o que vem preenchido: o aluno recebe só as próprias tarefas;
+    a equipe recebe alunos, matrículas e todas as tarefas."""
+    view: str  # student | staff
+    info: ClassOut
+    my_tasks: list[MyAssignmentOut] = []
+    enrollments: list[EnrollmentOut] = []
+    tasks: list[TaskOut] = []
 
 
 def _title(c: SchoolClass) -> str:
@@ -118,15 +130,16 @@ async def _build_out(
             .group_by(ClassEnrollment.class_id, ClassEnrollment.status)
         )
     ).all()
-    mine: dict[uuid.UUID, str] = {}
+    mine: dict[uuid.UUID, tuple[str, uuid.UUID]] = {}
     if student is not None:
-        mine = dict(
-            (await db.execute(
-                select(ClassEnrollment.class_id, ClassEnrollment.status).where(
+        mine = {
+            cid: (st, eid)
+            for cid, st, eid in (await db.execute(
+                select(ClassEnrollment.class_id, ClassEnrollment.status, ClassEnrollment.id).where(
                     ClassEnrollment.student_id == student.id, ClassEnrollment.class_id.in_(ids)
                 )
             )).all()
-        )
+        }
     out = []
     for c in classes:
         counts = {st: n for cid, st, n in count_rows if cid == c.id}
@@ -135,7 +148,8 @@ async def _build_out(
             teachers=[TeacherOut(id=str(tid), full_name=name) for cid, tid, name in teacher_rows if cid == c.id],
             pending_count=counts.get(PENDING, 0),
             approved_count=counts.get(APPROVED, 0),
-            my_enrollment=mine.get(c.id),
+            my_enrollment=mine[c.id][0] if c.id in mine else None,
+            my_enrollment_id=str(mine[c.id][1]) if c.id in mine else None,
         ))
     return out
 
@@ -230,7 +244,66 @@ async def enroll(class_id: uuid.UUID, user: User = Depends(get_current_user), db
     return (await _build_out(db, [school_class], student=user))[0]
 
 
+@router.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_enrollment(
+    enrollment_id: uuid.UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """O aluno desiste de um pedido de matrícula ainda pendente."""
+    enrollment = await db.get(ClassEnrollment, enrollment_id)
+    if enrollment is None or enrollment.student_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula não encontrada")
+    if enrollment.status != PENDING:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só é possível cancelar um pedido ainda pendente")
+    await db.delete(enrollment)
+    await db.commit()
+
+
 # ── gestão de uma turma ──────────────────────────────────
+
+@router.get("/{class_id}/overview", response_model=ClassOverview)
+async def class_overview(
+    class_id: uuid.UUID, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """Ambiente da turma. Aluno aprovado vê a turma e as próprias tarefas (nunca dados de colegas);
+    quem gere a turma vê alunos, matrículas, tarefas e andamento. Os demais recebem 403."""
+    school_class = await _get_class(db, class_id)
+    if user.role == roles.STUDENT:
+        enrollment = (
+            await db.execute(
+                select(ClassEnrollment.status).where(
+                    ClassEnrollment.class_id == class_id, ClassEnrollment.student_id == user.id
+                )
+            )
+        ).scalar_one_or_none()
+        if enrollment != APPROVED:
+            raise _forbidden("Você não está matriculado nesta turma")
+        info = (await _build_out(db, [school_class], student=user))[0]
+        info.pending_count = info.approved_count = 0  # contagem de colegas não é do aluno
+        return ClassOverview(view="student", info=info, my_tasks=await my_assignments(db, user, class_id))
+    if not await service.can_manage_class(db, user, class_id):
+        raise _forbidden("Você não pode ver esta turma")
+    info = (await _build_out(db, [school_class]))[0]
+    enrollments = (
+        await db.execute(
+            select(ClassEnrollment, User)
+            .join(User, User.id == ClassEnrollment.student_id)
+            .where(ClassEnrollment.class_id == class_id)
+            .order_by(User.full_name)
+        )
+    ).all()
+    tasks = (
+        await db.execute(select(ClassTask).where(ClassTask.class_id == class_id).order_by(ClassTask.created_at.desc()))
+    ).scalars().all()
+    return ClassOverview(
+        view="staff", info=info,
+        enrollments=[
+            EnrollmentOut(id=str(e.id), student_id=str(u.id), student_name=u.full_name, student_email=u.email,
+                          status=e.status, created_at=e.created_at)
+            for e, u in enrollments
+        ],
+        tasks=await _task_outs(db, list(tasks)),
+    )
+
 
 @router.patch("/{class_id}", response_model=ClassOut)
 async def update_class(
@@ -255,6 +328,24 @@ async def update_class(
         await _set_teachers(db, school_class, teacher_ids)
     await db.commit()
     return (await _build_out(db, [school_class]))[0]
+
+
+@router.delete("/{class_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_class(
+    class_id: uuid.UUID, actor: User = Depends(require_staff), db: AsyncSession = Depends(get_db)
+):
+    """Exclui a turma só se ainda não houver histórico dos alunos; senão, orienta a encerrá-la."""
+    school_class = await _get_class(db, class_id)
+    if not await service.can_manage_class(db, actor, class_id):
+        raise _forbidden()
+    if await service.class_has_history(db, class_id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Esta turma já tem conversas ou submissões de alunos e não pode ser excluída, para não perder "
+            "o histórico. Encerre a turma (Fechar) para impedir novas matrículas e tarefas.",
+        )
+    await db.delete(school_class)  # tarefas, matrículas e responsáveis saem em cascata
+    await db.commit()
 
 
 @router.get("/{class_id}/enrollments", response_model=list[EnrollmentOut])

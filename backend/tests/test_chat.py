@@ -521,6 +521,7 @@ async def test_api_acompanhante_alterna_presenca(api_client, mock_db_session, as
     sess.student_id = user.id
     sess.started_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
     sess.ended_at = None
+    sess.assignment_id = None
     monkeypatch.setattr(service, "get_session", AsyncMock(return_value=sess))
     r = await api_client.post(f"/api/v1/chat/sessions/{sess.id}/acompanhante", json={"presente": False})
     assert r.status_code == 200, r.text

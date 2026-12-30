@@ -287,3 +287,34 @@ class TaskAssignment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("task_id", "student_id", name="uq_assignment_task_student"),)
+
+
+class RefreshToken(Base):
+    """Token de renovação de sessão (opaco; só o hash SHA-256 fica no banco). Rotativo."""
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AnamneseSubmission(Base):
+    """Anamnese redigida pelo aluno para uma atribuição (uma por atribuição).
+
+    `draft` é o texto em edição (visível só ao aluno). `content` é a cópia congelada no último envio
+    (é o que o professor lê); `submitted_at` marca a data e hora desse envio.
+    """
+    __tablename__ = "anamnese_submissions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("task_assignments.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    draft: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    content: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

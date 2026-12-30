@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -12,12 +14,16 @@ from jose import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import User
+from app.db.models import RefreshToken, User
 from app.modules.auth import roles
 
 _DEFAULT_SECRET = "changeme-secret-key"
 SECRET_KEY = os.environ.get("SECRET_KEY", _DEFAULT_SECRET)
 ALGORITHM = "HS256"
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", 7))
+# Duas abas podem renovar com o mesmo cookie quase ao mesmo tempo: um token recém-rotacionado
+# ainda é aceito por esta janela (só devolve novo access token, sem nova rotação).
+REFRESH_GRACE_SECONDS = 20
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 30))
 
 if SECRET_KEY == _DEFAULT_SECRET and os.environ.get("ENVIRONMENT", "").lower() == "production":
@@ -161,3 +167,63 @@ async def get_or_create_google_user(
     await db.commit()
     await db.refresh(user)
     return user
+
+
+# ──────────────────────────────────────────────
+# Refresh token (opaco, rotativo, guardado como hash)
+# ──────────────────────────────────────────────
+
+def _hash_refresh(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+async def issue_refresh_token(db: AsyncSession, user: User) -> str:
+    raw = secrets.token_urlsafe(48)
+    db.add(RefreshToken(
+        user_id=user.id,
+        token_hash=_hash_refresh(raw),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+    ))
+    await db.commit()
+    return raw
+
+
+async def _find_refresh(db: AsyncSession, raw: str) -> Optional[RefreshToken]:
+    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == _hash_refresh(raw)))
+    return result.scalar_one_or_none()
+
+
+async def rotate_refresh_token(db: AsyncSession, raw: str) -> tuple[User, Optional[str]]:
+    """Valida o refresh token e devolve (usuário, novo token ou None se foi só reuso na janela de graça).
+
+    Levanta 401 se o token for desconhecido, expirado, revogado ou se o usuário não estiver ativo.
+    """
+    unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão expirada")
+    row = await _find_refresh(db, raw)
+    now = datetime.now(timezone.utc)
+    if row is None or row.expires_at <= now:
+        raise unauthorized
+    user = await get_user_by_id(db, row.user_id)
+    # Desativado/rejeitado/rebaixado não renova: status e papel vêm sempre do banco.
+    if not user or user.status != roles.ACTIVE or not roles.is_valid_role(user.role):
+        raise unauthorized
+    if row.revoked_at is not None:
+        if (now - row.revoked_at).total_seconds() <= REFRESH_GRACE_SECONDS:
+            return user, None
+        raise unauthorized
+    row.revoked_at = now
+    new_raw = secrets.token_urlsafe(48)
+    db.add(RefreshToken(
+        user_id=user.id,
+        token_hash=_hash_refresh(new_raw),
+        expires_at=now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+    ))
+    await db.commit()
+    return user, new_raw
+
+
+async def revoke_refresh_token(db: AsyncSession, raw: str) -> None:
+    row = await _find_refresh(db, raw)
+    if row is not None and row.revoked_at is None:
+        row.revoked_at = datetime.now(timezone.utc)
+        await db.commit()
