@@ -56,12 +56,14 @@ async def list_sessions(db: AsyncSession = Depends(get_db), user: User = Depends
 async def get_session(
     session_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
-    session = await service.get_session(db, session_id, user, with_messages=True)
+    session = await service.get_session(db, session_id, user, with_messages=True, read_only=True)
     messages = sorted(session.messages, key=lambda m: m.created_at)
     detail = SessionDetail.model_validate(session)
     detail.messages = [MessageOut.model_validate(m) for m in messages]
     if user.role != "admin":  # o prompt do paciente tem o gabarito do caso
         detail.system_prompt = None
+        if session.student_id != user.id:  # docente lendo a conversa do aluno: sem a configuração técnica
+            detail.provider = detail.model = detail.temperature = None
     return detail
 
 

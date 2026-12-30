@@ -26,6 +26,7 @@ export default function PacientesPage() {
   const [search, setSearch]     = useState('')
   const [filterArea, setFilterArea] = useState('')
   const [filterComp, setFilterComp] = useState('')
+  const [knownAreas, setKnownAreas] = useState([])
 
   useEffect(() => {
     setLoading(true)
@@ -34,7 +35,11 @@ export default function PacientesPage() {
     if (filterArea) params.eixo_a = filterArea
     if (filterComp) params.complexidade = filterComp
     client.get('/kb/patients', { params })
-      .then(r => setPatients(r.data?.patients || r.data || []))
+      .then(r => {
+        const list = r.data?.patients || r.data || []
+        setPatients(list)
+        setKnownAreas(prev => [...new Set([...prev, ...list.flatMap(p => [p.eixo_a, p.eixo_a_secundario]).filter(Boolean)])])
+      })
       .catch(() => setError('Não foi possível carregar os pacientes.'))
       .finally(() => setLoading(false))
   }, [filterArea, filterComp])
@@ -52,8 +57,8 @@ export default function PacientesPage() {
     }
   }
 
-  // Build area list from eixo_a field
-  const areas = [...new Set(patients.flatMap(p => [p.eixo_a, p.eixo_a_secundario]).filter(Boolean))].sort()
+  // Opções de área: acumula o que já apareceu, senão o filtro some das opções depois de aplicado
+  const areas = [...new Set([...knownAreas, ...patients.flatMap(p => [p.eixo_a, p.eixo_a_secundario]).filter(Boolean), filterArea].filter(Boolean))].sort()
 
   const counts = {
     todos: patients.length,

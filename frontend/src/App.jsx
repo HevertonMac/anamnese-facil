@@ -4,7 +4,7 @@ import TurmasPage from './pages/TurmasPage'
 import MatriculaPage from './pages/MatriculaPage'
 import PrivateRoute from './components/PrivateRoute'
 import LoginPage from './pages/LoginPage'
-import DashboardPage from './pages/DashboardPage'
+import InicioPage from './pages/InicioPage'
 import PacientesPage from './pages/PacientesPage'
 import PacienteDetalhe from './pages/PacienteDetalhe'
 import BuscaSemanticaPage from './pages/BuscaSemanticaPage'
@@ -12,13 +12,20 @@ import GerarPacientePage from './pages/GerarPacientePage'
 import CadastrarPacientePage from './pages/CadastrarPacientePage'
 import ChatPage from './pages/ChatPage'
 import UsuariosPage from './pages/UsuariosPage'
-import { STAFF } from './roles'
+import { STAFF, isStaff } from './roles'
+import { useAuth } from './contexts/AuthContext'
+
+// Docente vê o Início; aluno vai direto para as tarefas (PrivateRoute já cuida da matrícula).
+function Home() {
+  const { user } = useAuth()
+  return isStaff(user) ? <InicioPage /> : <Navigate to="/chat" replace />
+}
 
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/" element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
+      <Route path="/" element={<PrivateRoute><Home /></PrivateRoute>} />
       <Route path="/pacientes" element={<PrivateRoute><PacientesPage /></PrivateRoute>} />
       <Route path="/pacientes/:id/editar" element={<PrivateRoute roles={['admin']}><CadastrarPacientePage /></PrivateRoute>} />
       <Route path="/pacientes/:id" element={<PrivateRoute><PacienteDetalhe /></PrivateRoute>} />
