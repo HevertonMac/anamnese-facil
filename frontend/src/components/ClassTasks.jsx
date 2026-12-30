@@ -12,14 +12,15 @@ const detail = (err, fallback) => {
   return typeof d === 'string' ? d : fallback
 }
 
-export default function ClassTasks({ classId }) {
+// startCreating abre o formulário de nova tarefa; focusTask abre o acompanhamento de uma tarefa (links do Início).
+export default function ClassTasks({ classId, startCreating = false, focusTask = null }) {
   const [tasks, setTasks] = useState([])
   const [students, setStudents] = useState([]) // alunos aprovados na turma
   const [patients, setPatients] = useState([])
   const [form, setForm] = useState(EMPTY)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(startCreating)
   const [search, setSearch] = useState('')
-  const [expanded, setExpanded] = useState(null)
+  const [expanded, setExpanded] = useState(focusTask)
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
 

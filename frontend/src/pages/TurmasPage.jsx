@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import client from '../api/client'
 import ClassTasks from '../components/ClassTasks'
@@ -16,6 +17,10 @@ export default function TurmasPage() {
   const [enrollments, setEnrollments] = useState([])
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
+  const [params, setParams] = useSearchParams()
+  const [chooseClass, setChooseClass] = useState(params.get('nova_tarefa') === '1') // vindo do Início
+  const [focus, setFocus] = useState({ task: params.get('tarefa'), create: false })
+  const applied = useRef(false)
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +72,24 @@ export default function TurmasPage() {
     }
   }
 
+  // Links do Início (?turma=&painel=&tarefa=) abrem a turma e o painel certos uma única vez.
+  useEffect(() => {
+    const id = params.get('turma')
+    if (applied.current || !id || classes.length === 0) return
+    applied.current = true
+    const c = classes.find(x => x.id === id)
+    if (c) openPanel(c, params.get('painel') === 'tarefas' ? 'tarefas' : 'alunos')
+    setParams({}, { replace: true })
+  }, [classes]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pickClassForTask(c) {
+    setChooseClass(false)
+    setParams({}, { replace: true })
+    setFocus({ task: null, create: true })
+    setPanel('tarefas')
+    setOpen(c.id)
+  }
+
   const toggleStatus = (c) => act(c.id, () =>
     client.patch(`/classes/${c.id}`, { status: c.status === 'open' ? 'closed' : 'open' }))
   const decide = (en, action) => act(en.id, () => client.post(`/classes/enrollments/${en.id}/${action}`))
@@ -74,6 +97,21 @@ export default function TurmasPage() {
   return (
     <Layout title="Turmas">
       {error && <div className="alert alert-error">{error}</div>}
+
+      {chooseClass && (
+        <div className="card mb-16">
+          <h2 className="turma-form-title">Para qual turma é a nova tarefa?</h2>
+          {classes.filter(c => c.status === 'open').length === 0 ? (
+            <p className="text-muted" style={{ marginBottom: 0 }}>Não há turma aberta. Crie uma turma abaixo para poder criar tarefas.</p>
+          ) : (
+            <div className="chip-list" role="group" aria-label="Turmas">
+              {classes.filter(c => c.status === 'open').map(c => (
+                <button type="button" key={c.id} className="chip" onClick={() => pickClassForTask(c)}>{c.title}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="card mb-16">
         <form onSubmit={create} className="turma-form">
@@ -152,7 +190,7 @@ export default function TurmasPage() {
                   {open === c.id && (
                     <tr>
                       <td colSpan={5}>
-                        {panel === 'tarefas' ? <ClassTasks classId={c.id} /> : enrollments.length === 0 ? 'Nenhum pedido de matrícula.' : enrollments.map(en => (
+                        {panel === 'tarefas' ? <ClassTasks key={`${c.id}-${focus.create}-${focus.task}`} classId={c.id} startCreating={focus.create} focusTask={focus.task} /> : enrollments.length === 0 ? 'Nenhum pedido de matrícula.' : enrollments.map(en => (
                           <div key={en.id} className="flex-row" style={{ gap: 12, padding: '6px 0' }}>
                             <span style={{ flex: 1 }}>{en.student_name} · {en.student_email}</span>
                             <span className={`badge ${ENROLL_BADGE[en.status]}`}>{ENROLL_LABEL[en.status]}</span>

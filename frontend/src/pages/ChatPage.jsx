@@ -105,6 +105,7 @@ function CaseContext({ patient, session }) {
 }
 
 function ChatSession({ sessionId }) {
+  const { user } = useAuth()
   const [session, setSession] = useState(null)
   const [patient, setPatient] = useState(null)
   const [messages, setMessages] = useState([])
@@ -128,7 +129,9 @@ function ChatSession({ sessionId }) {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, sending])
 
-  const active = session?.status === 'active'
+  // Conversa de outro usuário (docente lendo a de um aluno) abre só para leitura.
+  const readOnly = !!session && session.student_id !== user?.id
+  const active = session?.status === 'active' && !readOnly
 
   async function send(e) {
     e.preventDefault()
@@ -171,8 +174,9 @@ function ChatSession({ sessionId }) {
   return (
     <div className="card chat-box">
       <div className="chat-header">
-        <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>{active ? 'Em andamento' : 'Encerrada'}</span>
-        {!active && session && (
+        <span className={`badge ${session?.status === 'active' ? 'badge-green' : 'badge-gray'}`}>{session?.status === 'active' ? 'Em andamento' : 'Encerrada'}</span>
+        {readOnly && <span className="badge badge-blue">Somente leitura</span>}
+        {!active && session && !readOnly && (
           <Link className="btn btn-outline" to={`/pacientes/${session.patient_id}`}>Ver gabarito do caso</Link>
         )}
         {active && session.acompanhante_label && (
@@ -187,7 +191,7 @@ function ChatSession({ sessionId }) {
 
       <div className="chat-messages">
         {messages.length === 0 && !error && (
-          <div className="chat-empty">Cumprimente o paciente para começar a anamnese.</div>
+          <div className="chat-empty">{readOnly ? 'Esta conversa ainda não tem mensagens.' : 'Cumprimente o paciente para começar a anamnese.'}</div>
         )}
         {messages.map(m => m.role === 'evento' ? (
           <div key={m.id} className="chat-event">{m.content}</div>
@@ -203,6 +207,9 @@ function ChatSession({ sessionId }) {
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {readOnly ? (
+        <div className="chat-event">Você está lendo a conversa de um aluno. Não é possível enviar mensagens.</div>
+      ) : (
       <form onSubmit={send} className="chat-input">
         <input
           className="form-control"
@@ -214,6 +221,7 @@ function ChatSession({ sessionId }) {
         />
         <button className="btn btn-primary" disabled={!active || sending || !input.trim()}>Enviar</button>
       </form>
+      )}
     </div>
   )
 }
