@@ -36,6 +36,19 @@ export default function MatriculaPage() {
     }
   }
 
+  async function cancel(c) {
+    if (!window.confirm(`Cancelar o pedido de matrícula em "${c.title}"?`)) return
+    setBusy(c.id)
+    try {
+      await client.delete(`/classes/enrollments/${c.my_enrollment_id}`)
+      await load()
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Não foi possível cancelar o pedido.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <Layout title="Minhas turmas">
       {error && <div className="alert alert-error">{error}</div>}
@@ -57,6 +70,11 @@ export default function MatriculaPage() {
                     {(!c.my_enrollment || c.my_enrollment === 'rejected') && (
                       <button className="btn btn-primary" disabled={busy === c.id} onClick={() => enroll(c)}>
                         {c.my_enrollment === 'rejected' ? 'Solicitar novamente' : 'Solicitar matrícula'}
+                      </button>
+                    )}
+                    {c.my_enrollment === 'pending' && (
+                      <button className="btn btn-outline" disabled={busy === c.id} onClick={() => cancel(c)}>
+                        Cancelar solicitação
                       </button>
                     )}
                   </td>
